@@ -7,7 +7,27 @@ import { useAssessment, conservarPlanId } from '../context/AssessmentContext';
 // [P1-PLAN-LOTE-680] El invitado que toca algo que pide cuenta ve el login en una hoja, sin salir de su plan.
 import { pedirCuentaInvitado } from '../utils/hojaGuardarPlan';
 import { useRegeneratePlan } from '../hooks/useRegeneratePlan';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+    MENSAJES_RESTOCK,
+    BRAND_CONTAINER_WORDS as _BRAND_CONTAINER_WORDS,
+    MASS_TO_G,
+    VOL_TO_ML,
+    STOP_WORD_REGEXES,
+    NAME_IRREGULARS,
+    DRY_GOODS,
+    PANTRY_STAPLES_DELTA,
+    normalizeBrandText as _brandNorm,
+    brandKeyMatches as _brandKeyMatches,
+    scaleItemRefCost as _scaleItemRefCost,
+} from '../features/dashboard/shoppingDeltaConstants';
+import RotatingGreeting from '../features/dashboard/RotatingGreeting';
+import {
+    formatShortDayIso as _formatoDiaCorto,
+    isSupplementEntry,
+    reconcileBackfill,
+    fetchInventoryFromApi,
+} from '../features/dashboard/dashboardHelpers';
 import { useNavigate, Navigate, Link } from 'react-router-dom';
 import {
     Zap, Flame, ArrowRight, CheckCircle,
@@ -50,15 +70,7 @@ import { avisarTope } from '../utils/topes';   // [P1-PLAN-LOTE-1189]
 // gusta"/swap/PDF, que deben seguir resolviendo por el nombre canónico español.
 import { langDeCampo, mealDisplay, mealDisplayName, mealSlotLabel, planInsightsDisplay } from '../utils/displayMeal';
 
-// [P1-DASH-GENERATING-HONESTY · 2026-08-16] «el próximo llega el <día>» a partir de
-// `next_chunk_eta`. Devuelve '' ante cualquier entrada inservible: el copy que lo
-// usa tiene una variante sin fecha, y una fecha inventada sería peor que ninguna.
-// Va por `formatDate` (Intl con el locale activo) y no por un formateador propio:
-// esta cadena la ven los cinco idiomas del dashboard.
-function _formatoDiaCorto(iso) {
-    if (!iso) return '';
-    return formatDate(iso, { weekday: 'long', day: 'numeric', month: 'long' });
-}
+// [P1-DASH-GENERATING-HONESTY · 2026-08-16] `_formatoDiaCorto` → `features/dashboard/dashboardHelpers.ts`.
 // [P1-PLAN-LOTE-103 · 2026-09-18] «Tus macros y micros de hoy» e «Hidratación» viven en la pestaña «Progreso» (ProgressPage);
 // el diario de hoy que necesita «Tu Menú» lo trae `useTodaysConsumedMeals`.
 import { useTodaysConsumedMeals } from '../hooks/useTodaysConsumedMeals';
@@ -254,14 +266,7 @@ const ScanMealModal = lazy(() => import('../components/dashboard/ScanMealModal')
 
 // [P1-PLAN-LOTE-225 · 2026-09-24] Las frases fijas con que `/api/plans/restock` explica un fallo (routers/plans.py
 // `api_restock`): se traducen al pintar; cualquier otra cae al aviso genérico traducido (`mensajeDelServidor`).
-const MENSAJES_RESTOCK = [
-    i18nKey('Debes iniciar sesión para usar la nevera virtual.'),
-    i18nKey('Lista de ingredientes inválida.'),
-    i18nKey('Lista de ingredientes demasiado grande.'),
-    i18nKey('Hubo un problema actualizando algunos ingredientes.'),
-    i18nKey('Plan no encontrado'),
-    i18nKey('No autorizado.'),
-];
+// `MENSAJES_RESTOCK` → `features/dashboard/shoppingDeltaConstants.ts`.
 
 // [P2-BRANDS-OPTIMISTIC · 2026-07-07] Update en TIEMPO REAL del brand elegido en
 // "Marcas del súper". El display de cada ítem es un solo string backend
@@ -309,33 +314,7 @@ export const filterStillMissing = (missingList, inventory) => {
     });
 };
 
-const _brandNorm = (s) => (s || '')
-    .normalize('NFD').replace(/\p{Diacritic}/gu, '')
-    .trim().toLowerCase().replace(/\s+/g, ' ');
-
-// Match espejo del backend `_resolve_brand_pref`: exacto → singular → contención
-// bidireccional word-boundary. Cubre "aceite de oliva" (pref) ↔ "Aceite de oliva
-// extra virgen" (ítem del plan), donde el nombre del plan difiere del food_name del súper.
-const _brandKeyMatches = (itemNameNorm, foodKey) => {
-    if (!itemNameNorm || !foodKey) return false;
-    if (itemNameNorm === foodKey) return true;
-    const sing = (s) => (s.length > 4 && s.endsWith('es')) ? s.slice(0, -2)
-        : (s.length > 3 && s.endsWith('s') ? s.slice(0, -1) : s);
-    if (sing(itemNameNorm) === foodKey || itemNameNorm === sing(foodKey)) return true;
-    if (foodKey.length >= 4 && itemNameNorm.length >= 4) {
-        const a = ` ${itemNameNorm} `; const b = ` ${foodKey} `;
-        if (a.includes(b) || b.includes(a)) return true;
-    }
-    return false;
-};
-
-// Envases conocidos (espejo de _PRES_CONTAINER_WORDS del backend) para separar
-// "Botella Virgen Extra 125 Ml" → contenedor "botella" + tamaño "Virgen Extra 125 Ml".
-const _BRAND_CONTAINER_WORDS = new Set([
-    'botella', 'funda', 'lata', 'paquete', 'frasco', 'tarro', 'pote', 'caja',
-    'carton', 'carton', 'brik', 'sobre', 'bandeja', 'bolsa', 'galon', 'saco',
-    'malla', 'tetra', 'pieza', 'barra', 'tubo', 'cubo',
-]);
+// `_brandNorm`, `_brandKeyMatches`, `_BRAND_CONTAINER_WORDS` → `features/dashboard/shoppingDeltaConstants.ts`.
 
 // Reconstruye el ítem desde el variant ELEGIDO: recomputa el conteo (ceil de lo
 // que la lista ya compraba / el tamaño del nuevo envase), el label tamaño·marca y
@@ -433,47 +412,8 @@ const applyBrandToPlanOptimistic = (plan, foodKey, variant) => {
 // compilan UNA vez aquí. Las regex usan flag `g` → `String.replace` resetea
 // lastIndex tras cada llamada, así que reusar la instancia compartida es seguro.
 // Cero cambio de comportamiento: mismas tablas, mismas regex, misma lógica.
-const MASS_TO_G = { 'g': 1, 'gr': 1, 'gramos': 1, 'kg': 1000, 'lb': 453.592, 'lbs': 453.592, 'oz': 28.3495, 'onza': 28.3495, 'onzas': 28.3495 };
-const VOL_TO_ML = { 'ml': 1, 'l': 1000, 'taza': 240, 'tazas': 240, 'cda': 15, 'cdta': 5 };
-const NAME_STOP_WORDS = ['picada', 'picado', 'en tiras', 'en cubos', 'rallado', 'rallada',
-    'magra', 'magro', 'para rebozar', 'en hojuelas', 'hervida', 'desmenuzada',
-    'fresco', 'fresca', 'cocido', 'cocida', 'pelada', 'pelado', 'en dados',
-    'al gusto', 'en aros', 'en trozos', 'en rodajas', 'en porciones',
-    'sin piel', 'sin hueso', 'crudo', 'cruda', 'asado', 'asada',
-    'entero', 'entera', 'fina', 'finas', 'gruesa', 'gruesas',
-    'horneado', 'grandes', 'firme'];
-const STOP_WORD_REGEXES = NAME_STOP_WORDS.map(s => new RegExp('\\b' + s + '\\b', 'gi'));
-const NAME_IRREGULARS = {
-    'nueces': 'nuez', 'aves': 'ave', 'maices': 'maiz', 'arroces': 'arroz',
-    'peces': 'pez', 'carnes': 'carne', 'tomates': 'tomate'
-};
-const DRY_GOODS = ['arroz', 'pasta', 'fideo', 'espagueti', 'macarrón', 'macarron', 'lenteja', 'habichuela', 'frijol', 'garbanzo', 'gandul', 'moro', 'avena', 'quinoa', 'cuscús', 'cuscus', 'bulgur', 'cebada', 'harina', 'azúcar', 'azucar', 'sal', 'bicarbonato', 'levadura', 'cacao', 'café', 'cafe', 'infusión', 'especia', 'condimento', 'maíz seco', 'maiz seco', 'palomita', 'cereal'];
-const PANTRY_STAPLES_DELTA = new Set([
-    'sal y ajo en polvo', 'aceite de oliva', 'aceite de coco',
-    'aceite de sésamo o maní', 'salsa de soya', 'orégano',
-    'canela', 'pimienta', 'sal', 'vinagre', 'ajo en polvo'
-]);
-
-// [P1-NEON-DB-MIGRATION · 2026-06-12] Fetcher único del inventario vía backend
-// (GET /api/inventory) — reemplaza los 5 SELECTs directos de `user_inventory`
-// via el SDK anterior (PostgREST apunta al Postgres de el backend anterior, stale post-cutover
-// a Neon). El endpoint ya aplica `quantity > 0` + ORDER BY ingredient_name y
-// devuelve el embed `master_ingredients` con el mismo shape anidado que el
-// select PostgREST legacy. Adapta la response al contrato `{ data, error }`
-// que `fetchFreshInventoryWithTimeout` espera — la semántica stale
-// (timeout/error/empty_response) y los banners/telemetría quedan intactos.
-const fetchInventoryFromApi = async () => {
-    try {
-        const response = await fetchWithAuth('/api/inventory');
-        if (!response.ok) {
-            return { data: null, error: new Error(`HTTP ${response.status}`) };
-        }
-        const payload = await response.json();
-        return { data: Array.isArray(payload?.items) ? payload.items : null, error: null };
-    } catch (e) {
-        return { data: null, error: e };
-    }
-};
+// `MASS_TO_G`..`PANTRY_STAPLES_DELTA` → `features/dashboard/shoppingDeltaConstants.ts`.
+// `fetchInventoryFromApi` → `features/dashboard/dashboardHelpers.ts`.
 
 // [P1-DASH-HOOKS-ORDER · 2026-05-31] `DashboardInner` contiene TODOS los hooks
 // del Dashboard SIN early-returns. Los dos guards (loadingData / !planData) que
@@ -495,25 +435,7 @@ const fetchInventoryFromApi = async () => {
 // exacto, por eso 119/119 no lo cazó). Este helper escala el costo al MISMO factor de la cantidad mostrada.
 // Para unidades de ENVASE no divisibles (pote/frasco/lata/unidad…) redondea hacia ARRIBA a paquetes
 // completos (compras el envase entero). tooltip-anchor: P2-PDF-COST-DELTA-MISMATCH
-const _PDF_PACKAGE_UNITS = new Set([
-    'pote', 'frasco', 'lata', 'unidad', 'unidades', 'ud', 'und', 'u', 'paquete', 'caja',
-    'botella', 'sobre', 'barra', 'docena', 'bandeja', 'funda', 'carton', 'cartón',
-]);
-function _scaleItemRefCost(obj, finalQty, rawQty, unit) {
-    const ref = obj && obj.item_ref;
-    if (!ref || !(rawQty > 0) || !(finalQty > 0)) return obj;
-    const origCost = ref.estimated_cost_rd ?? ref.estimated_cost;
-    if (typeof origCost !== 'number' || !(origCost > 0)) return obj;
-    let scaled;
-    const u = String(unit || '').toLowerCase().trim();
-    if (_PDF_PACKAGE_UNITS.has(u)) {
-        const perUnit = origCost / rawQty;            // costo por envase canónico
-        scaled = perUnit * Math.max(1, Math.ceil(finalQty));  // compras envases completos (≥1)
-    } else {
-        scaled = origCost * (finalQty / rawQty);      // peso/volumen: escala lineal
-    }
-    return { ...obj, item_ref: { ...ref, estimated_cost_rd: scaled, estimated_cost: scaled } };
-}
+// `_scaleItemRefCost` → `features/dashboard/shoppingDeltaConstants.ts`.
 
 // [P1-I18N-DASHBOARD · 2026-08-15] FUNCIÓN, no constante: cada valor es copy que
 // pasa por `t()` y este mapa se importa al arrancar el módulo — como constante se
@@ -667,142 +589,8 @@ export function resolveQualityDegradedLabel(reason) {
 //  - existe con data, o ya borrada tras backfill → no-op.
 // El flag SÓLO se fija si la operación persistió de verdad (en cuota agotada las
 // escrituras devuelven false → se reintenta en la próxima carga, no se pierde).
-function reconcileBackfill(notif, backfillKey) {
-    if (!notif || !notif.id) return; // sin contenido/id aún → reintentar luego (no marcar)
-    const existing = getNotifications().find((n) => n.id === notif.id);
-    let done;
-    if (existing) {
-        done = existing.data ? true : setNotificationData(notif.id, notif.data);
-    } else if (safeLocalStorageGet(backfillKey, '') !== '1') {
-        done = !!addNotification(notif);
-    } else {
-        done = true; // ya backfilleado y borrado por el usuario → nada que hacer
-    }
-    if (done) safeLocalStorageSet(backfillKey, '1');
-}
-
-// [P3-GREETING-ROTATE · 2026-06-19 · v2] El saludo del dashboard cambia cada ~2h de
-// RELOJ (no cada 9s): es DETERMINÍSTICO por bloque horario → estable dentro de la
-// ventana, distinto entre horas/visitas (más variedad) e INTELIGENTE (pool según la
-// franja del día). Si cruzas un bloque con la pestaña abierta, anima la transición
-// (blur + slide). Respeta prefers-reduced-motion (actualiza el texto sin animación).
-// [P1-I18N-DASHBOARD · 2026-08-15] Función, no array constante: se llama desde
-// `_pickGreeting()` en cada render/tick, con el catálogo ya cargado.
-function _greetingSubtitles() {
-    return [
-        t('Aquí tienes tu estrategia nutricional.'),
-        t('Tu plan, hecho a tu medida.'),
-        t('Pequeños pasos, grandes resultados.'),
-        t('Comida real, metas reales.'),
-        t('Sigue tu plan, sin complicarte.'),
-        t('Hoy es un buen día para nutrirte bien.'),
-        t('Constancia, no perfección.'),
-        t('Tu progreso, un plato a la vez.'),
-        t('Lo simple, sostenido, gana.'),
-    ];
-}
-
-// [P1-PLAN-LOTE-1065 · 2026-11-17] Auditoría nº 4: el nombre va en el índigo de la marca, no en un degradado
-// azul→violeta propio (`--primary` ya cambia de tono en oscuro y mantiene el contraste).
-const _GREETING_NAME_STYLE = {
-    color: 'var(--primary)',
-    display: 'inline-block',
-    paddingRight: '0.08em',
-    paddingBottom: '0.06em',
-    lineHeight: 1.2,
-    verticalAlign: 'baseline',
-};
-
-// Ventana de cambio: 2 horas de reloj.
-const _GREETING_BLOCK_MS = 2 * 60 * 60 * 1000;
-
-function _greetingSalutations(hour) {
-    if (hour < 4) return [t('Buenas madrugadas'), t('Aún despierto'), t('Trasnochando'), t('Sin sueño'), t('Hola')];
-    if (hour < 12) return [t('Buenos días'), t('Buen día'), t('Arriba'), t('A darle'), t('A por el día'), t('Buen comienzo')];
-    if (hour < 19) return [t('Buenas tardes'), t('Qué tal'), t('Seguimos'), t('Buena tarde'), t('A media marcha'), t('Hola')];
-    return [t('Buenas noches'), t('Buenas'), t('A cerrar el día'), t('Ya de noche'), t('Hola')];
-}
-
-function _pickGreeting() {
-    const now = Date.now();
-    const block = Math.floor(now / _GREETING_BLOCK_MS);
-    const sal = _greetingSalutations(new Date(now).getHours());
-    const subs = _greetingSubtitles();
-    return {
-        block,
-        salutation: sal[block % sal.length],
-        subtitle: subs[block % subs.length],
-    };
-}
-
-function RotatingGreeting({ firstName }) {
-    const prefersReducedMotion = useReducedMotion();
-    const [g, setG] = useState(_pickGreeting);
-    // [P1-PLAN-LOTE-167 · 2026-09-22] El saludo se guarda YA traducido: al cambiar de idioma seguía en el anterior hasta
-    // el siguiente bloque de 2 h. Al cambiar el idioma se vuelve a elegir (mismo bloque ⇒ misma frase, en el nuevo).
-    // `catalogVersion`: el catálogo nuevo llega DESPUÉS de cambiar `locale` (se descarga), y es entonces cuando se traduce.
-    const { locale, catalogVersion } = useI18n();
-    useEffect(() => { setG(_pickGreeting()); }, [locale, catalogVersion]);
-    useEffect(() => {
-        // Chequeo cada minuto; sólo actualiza (y anima) al cruzar el bloque de 2h.
-        const id = setInterval(() => {
-            setG((prev) => {
-                const next = _pickGreeting();
-                return next.block !== prev.block ? next : prev;
-            });
-        }, 60 * 1000);
-        return () => clearInterval(id);
-    }, []);
-
-    // [P1-PLAN-LOTE-1063] sin nombre (invitado o cuenta sin nombre) va solo el saludo; antes salía «Nutrifit»
-    const name = firstName ? <>, <span style={_GREETING_NAME_STYLE}>{firstName}</span></> : null;
-
-    if (prefersReducedMotion) {
-        return (
-            <>
-                <h1 className="dashboard-title">{g.salutation}{name}</h1>
-                <p className="dashboard-subtitle">{g.subtitle}</p>
-            </>
-        );
-    }
-
-    return (
-        <>
-            <h1 className="dashboard-title" style={{ minHeight: '1.1em' }}>
-                <AnimatePresence mode="wait" initial={false}>
-                    <motion.span
-                        key={g.salutation}
-                        /* [P2-GREETING-BLUR-CLIP-FIX · 2026-06-29] SIN `filter: blur` aquí: aplicar un filter
-                           al span padre rompe el `-webkit-background-clip: text` del nombre con gradiente
-                           anidado ("angelo") en WebKit/Safari → el nombre se renderiza deforme/sólido durante
-                           la animación. Mantenemos el fade + slide (opacity/y), que no tienen ese conflicto. */
-                        initial={{ opacity: 0, y: 14 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -14 }}
-                        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                        style={{ display: 'inline-block' }}
-                    >
-                        {g.salutation}{name}
-                    </motion.span>
-                </AnimatePresence>
-            </h1>
-            <p className="dashboard-subtitle" style={{ minHeight: '1.4em' }}>
-                <AnimatePresence mode="wait" initial={false}>
-                    <motion.span
-                        key={g.subtitle}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                        style={{ display: 'inline-block' }}
-                    >
-                        {g.subtitle}
-                    </motion.span>
-                </AnimatePresence>
-            </p>
-        </>
-    );
-}
+// `reconcileBackfill` → `features/dashboard/dashboardHelpers.ts`.
+// `RotatingGreeting` → `features/dashboard/RotatingGreeting.tsx`.
 
 // [P1-SWAP-LOADING-UX · 2026-07-10] Overlay "cocinando" por meal-card. Antes: el swap
 // individual solo giraba el icono del botón + un toast, y "actualizar día" dejaba las
@@ -905,7 +693,8 @@ function MealCookingOverlay({ mode = 'single', seed = 0, startedAt = null }) {
 // scope de módulo porque ahora lo comparten el render del timeline Y el gate del
 // margen del cuaderno — dos copias del predicado divergen (lección
 // P1-DIET-CANON-SSOT).
-const _isSupplementEntry = (m) => m.meal?.toLowerCase().includes('suplemento');
+// `_isSupplementEntry` → delega a `features/dashboard/dashboardHelpers.ts`.
+const _isSupplementEntry = isSupplementEntry;
 
 const DashboardInner = () => {
     // [P1-I18N-DASHBOARD · 2026-08-15] `useT()` y no el `t` de módulo: el hook es lo

@@ -74,10 +74,11 @@ describe('[695] la tarjeta avisa de cada toque', () => {
 
 describe('[695] el chat la guarda y la devuelve', () => {
     const AP = readFileSync(resolve(process.cwd(), 'src/pages/AgentPage.jsx'), 'utf8').split(String.fromCharCode(13)).join('');
+    const CS = readFileSync(resolve(process.cwd(), 'src/features/coach/coachStream.ts'), 'utf8').split(String.fromCharCode(13)).join('');
     it('se guarda con sus dudas y su burbuja con URL del servidor', () => {
         expect(AP).toContain('dudas: _dudasDelTurno,');
         expect(AP).toContain('burbuja: _burbujaDeFotoPendiente(userMsg, uploadedAttachments),');
-        expect(AP).toContain("!u.startsWith('blob:')");
+        expect(CS).toContain("!u.startsWith('blob:')");
         expect(AP).toContain('if (v) guardarFotoPendiente(v);');
         expect(AP).toContain('else if (antes?.sessionId) borrarFotoPendiente(antes.sessionId);');
     });

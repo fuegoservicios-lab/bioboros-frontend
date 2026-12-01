@@ -19,6 +19,7 @@ import { safeLocalStorageGet, safeLocalStorageSet } from '../../utils/safeLocalS
 import { useNutritionTargetsQuery } from '../../features/diary/diaryQueries';
 import { reanudarPlanes } from '../../utils/planModeResume';
 import { useAssessment } from '../../context/AssessmentContext';
+import { useSessionSnapshot } from '../../features/session/useSessionSnapshot';
 import { missingPlanQuestionsCount } from '../../config/formValidation';
 import { leerInvitacion, leerInvitacionCentro, anotarInvitacion, estadoLocal, descartadaLocal, tiempoVisibleRestante } from '../../utils/planInvite';
 import { pedirCompletarFormulario } from '../../utils/completarFormulario';
@@ -178,13 +179,8 @@ const DashboardTracking = ({ modo = 'contador' }) => {
     const t = useT();
     // Créditos: mismas props que el call site de DashboardInner — el medidor no
     // deriva nada solo (con undefined pintaría 0/0 «agotado», una mentira roja).
-    const { userProfile, formData, planData, session } = useAssessment();
+    const { userProfile, formData, planData, session, userId: uid } = useSessionSnapshot();
     const navigate = useNavigate();
-    // null = todavía no sé · {ok:false} = no puedo (y por qué) · {ok:true} = metas.
-    // [P1-PLAN-LOTE-112 · 2026-09-19] [Fase 2] Gestionado vía `useNutritionTargetsQuery(uid)`:
-    // nace con metas recordadas (localStorage + IndexedDB offline), revalida en background
-    // sin mostrar «Calculando tus metas…» y conserva las metas válidas ante fallos de red.
-    const uid = userProfile?.id || null;
     const { targets, refetchTargets } = useNutritionTargetsQuery(uid);
     // [P1-PLAN-LOTE-1209 · F4] El panel por condición del perfil (de /nutrition/targets): lo que importa para la condición
     // declarada sale primero en la lista de micros, hoy y en los días anteriores. Sin condiciones, [] (orden de siempre).

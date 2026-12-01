@@ -63,6 +63,9 @@ import { useCreditosDelServidor } from '../hooks/useCreditosDelServidor';
 // el gloss `name_en` de P1-PLAN-DISPLAY-I18N, que traduce lo que se MUESTRA sin
 // tocar lo que el motor RESUELVE. Duplicar la tabla en cuatro catalogos seria la
 // via equivocada para el mismo objetivo.
+// [Fase 3] Lógica pura de selección en `features/plan/fallbackMeals.ts`; tabla local permanece aquí (SSOT parser test).
+import { selectAlternativeMeal } from '../features/plan/fallbackMeals';
+import { PAYMENT_VERIFY_MESSAGES } from '../features/plan/planStateHelpers';
 // [I18N-EXEMPT: nombres de plato = identificadores del motor; ver la nota de arriba]
 const DOMINICAN_MEALS = {
     breakfast: [
@@ -91,41 +94,8 @@ const DOMINICAN_MEALS = {
     ]
 };
 
-const getAlternativeMeal = (mealType, currentMealName, targetCalories, userDietType) => {
-    let category = 'merienda';
-    const lowerType = mealType.toLowerCase();
-    if (lowerType.includes('desayuno')) category = 'breakfast';
-    else if (lowerType.includes('almuerzo')) category = 'lunch';
-    else if (lowerType.includes('cena')) category = 'dinner';
-    else if (lowerType.includes('merienda')) category = 'merienda';
-
-    let dietFilter = 'balanced';
-    if (userDietType) {
-        const type = userDietType.toLowerCase();
-        if (type.includes('keto')) dietFilter = 'keto';
-        else if (type.includes('low')) dietFilter = 'low_carb';
-        else if (type.includes('veg') && !type.includes('vegetariana')) dietFilter = 'vegan';
-        else if (type.includes('vegetariana')) dietFilter = 'vegetarian';
-    }
-
-    const options = DOMINICAN_MEALS[category] || DOMINICAN_MEALS.breakfast;
-    let compatibleOptions = options.filter(meal => dietFilter === 'balanced' ? true : meal.tags.includes(dietFilter));
-    if (compatibleOptions.length === 0) {
-        compatibleOptions = options.filter(m => m.tags.includes('balanced') || m.tags.includes('vegetarian'));
-        if (compatibleOptions.length === 0) compatibleOptions = options;
-    }
-    const availableOptions = compatibleOptions.filter(m => m.name !== currentMealName);
-    const selectedTemplate = availableOptions.length > 0
-        ? availableOptions[Math.floor(Math.random() * availableOptions.length)]
-        : options[0];
-    return {
-        name: selectedTemplate.name,
-        desc: selectedTemplate.desc,
-        cals: targetCalories || selectedTemplate.cals || 400,
-        recipe: selectedTemplate.recipe,
-        isSwapped: true
-    };
-};
+const getAlternativeMeal = (mealType, currentMealName, targetCalories, userDietType) =>
+    selectAlternativeMeal(DOMINICAN_MEALS, mealType, currentMealName, targetCalories, userDietType);
 import { toast } from 'sonner';
 import iconoDeAviso from '../utils/iconoDeAviso';
 // [P2-FRONTEND-DOMINICAN-FALLBACK · 2026-08-21] SSOT de países del frontend (espejo del
@@ -163,7 +133,7 @@ import { clearDisabledIngredientsStore } from '../hooks/useDisabledIngredients';
 // corre dentro de `fetchProfile`, que no es un componente.
 // [P1-I18N-DASHBOARD] `t` de MODULO, no el hook: los avisos de abajo salen desde
 // dentro de callbacks (handlers, polling, catch), no en render.
-import { claimLocaleForUser, getLocale, i18nKey, localeParaEstampar, syncLocaleFromProfile, t, useI18n } from '../i18n';
+import { claimLocaleForUser, getLocale, localeParaEstampar, syncLocaleFromProfile, t, useI18n } from '../i18n';
 import { CLAVE_COMPLETAR } from '../utils/completarFormulario';
 // [P3-4 · 2026-07-09] Mirror SSOT valor→ref (antes 2 effects manuales).
 import { useLatestRef } from '../hooks/useLatestRef';
@@ -186,11 +156,7 @@ import {
 import { mensajeDeError, mensajeDelServidor } from '../utils/errorCopy';
 
 // [P1-PLAN-LOTE-646] Las frases fijas con que `/api/subscription/verify` (routers/billing.py) explica un rechazo.
-const MENSAJES_VERIFICAR_PAGO = [
-    i18nKey('Error de autenticación con proveedor de pagos.'),
-    i18nKey('La suscripción no fue reconocida por PayPal.'),
-    i18nKey('Plan no reconocido. Contacta soporte.'),
-];
+const MENSAJES_VERIFICAR_PAGO = PAYMENT_VERIFY_MESSAGES;
 
 const AssessmentContext = createContext();
 

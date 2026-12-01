@@ -26,7 +26,7 @@ import { isDarkActive } from '../../utils/theme';
 // Solo se descarga cuando alguien lo abre.
 const ScanMealModal = lazy(() => import('./ScanMealModal'));
 // [P1-MANUAL-FOOD-LOG · 2026-08-11] El componedor manual: registrar sin foto.
-import LogMealModal from './LogMealModal';
+import { LogMealModal } from '../../features/food-logging';
 // [P1-PLAN-LOTE-105 · 2026-09-18] Los micros viven en ESTA tarjeta (antes «Micros de hoy» aparte): un solo fetch
 // del día alimenta macros y micros, y el diario de días anteriores pinta la misma lista.
 import MicrosList from './MicrosList';

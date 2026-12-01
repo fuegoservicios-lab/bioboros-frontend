@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 // [P2-CHAT-TEXTAREA-AUTOSIZE · 2026-07-24] SSOT del alto del textarea.
 import { useAutosizeTextarea, CHAT_TEXTAREA_MAX_HEIGHT_PX } from '../utils/autosizeTextarea';
-import { aplicarCambiosDeVoz } from '../utils/cambiosDeVoz';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAssessment } from '../context/AssessmentContext';
 import { useDashboardAccountActions } from '../context/DashboardAccountActions';
@@ -161,15 +160,17 @@ import { aplicarAjustesDelCoach } from '../utils/ajustesDelCoach';
 import { pedirCompletarFormulario } from '../utils/completarFormulario';
 import { getLocale } from '../i18n';
 import { useDictado } from '../hooks/useDictado';
-// [P1-PLAN-LOTE-682] Modo voz del coach: hablarle y oírle con la voz del propio dispositivo (cero coste de API).
-import { useConversacionPorVoz } from '../hooks/useConversacionPorVoz';
-import { useConversacionLive } from '../hooks/useConversacionLive';   // [P1-PLAN-LOTE-905] GPT-Live-1 (prueba)
-import { siguienteTrozoParaVoz } from '../utils/vozDelCoach';
+// [Fase 3] Modo voz extraído a `features/coach/VoiceCoachBridge` (carga perezosa).
+import {
+    isLocalVoiceCapable,
+    parseCoachSseBuffer,
+    buildPendingPhotoBubble,
+    buildDurableRetryAttachments,
+} from '../features/coach';
 // [P1-PLAN-LOTE-844] El permiso para la IA de terceros: antes de cada mensaje al coach y del modo voz.
 import { asegurarConsentimientoIA, faltaPermisoIA } from '../consent/consentimientoIA';
 import { trackEvent } from '../utils/analytics';
-// La pantalla del modo voz se pide al abrirlo: quien nunca lo usa no la descarga.
-const ModoVoz = lazy(() => import('../components/agent/ModoVoz'));
+const VoiceCoachBridge = lazy(() => import('../features/coach/VoiceCoachBridge'));
 // [P1-PLAN-LOTE-688] La burbuja del modo voz ya se explicó una vez en este dispositivo.
 const CLAVE_BURBUJA_EXPLICADA = 'mealfit_voz_burbuja_explicada';
 import { useToqueSinFoco } from '../hooks/useToqueSinFoco';
@@ -429,40 +430,9 @@ const _DUDAS_ANTES_DEL_COACH = String(import.meta.env?.VITE_CHAT_DUDAS_ANTES ?? 
 
 // [P1-PLAN-LOTE-695] La burbuja de la foto pendiente tal como se GUARDA: con las URL del servidor (los `blob:` mueren con
 // la página, y la foto tiene que volver al chat si se sale y se entra).
-const _burbujaDeFotoPendiente = (texto, items) => {
-    const attachments = (items || []).map((item) => {
-        const url = [item.image_url, item.url, item.thumbDataUrl]
-            .find((u) => typeof u === 'string' && u && !u.startsWith('blob:'));
-        return url ? {
-            id: item.attachment_id || item.id, clientKey: item.id, url,
-            thumbUrl: item.thumbUrl || item.thumb_url || item.thumbDataUrl || url,
-            fullUrl: item.image_url || url,
-            name: item.name || item.file?.name || item.sourceFile?.name, description: item.description, kind: item.kind,
-            image_url: item.image_url,
-            thumb_url: item.thumb_url || item.thumbUrl,
-        } : null;
-    }).filter(Boolean);
-    return {
-        role: 'user', content: texto || '', isImage: attachments.length > 0, imageUrl: attachments[0]?.url || null,
-        attachments, created_at: new Date().toISOString(),
-    };
-};
+const _burbujaDeFotoPendiente = (texto, items) => buildPendingPhotoBubble(texto, items);
 
-const _durableRetryAttachments = (items) => (items || []).map((item) => ({
-    id: item.attachment_id || item.id,
-    attachment_id: item.attachment_id,
-    url: item.url || item.image_url,
-    image_url: item.image_url,
-    thumb_url: item.thumb_url || item.thumbUrl,
-    description: item.description,
-    kind: item.kind,
-    meal_name: item.meal_name || undefined,
-    supplement_facts: item.supplement_facts,
-    food_facts: item.food_facts,
-    content_type: item.content_type || item.file?.type,
-    name: item.name || item.file?.name || item.sourceFile?.name,
-    status: 'ready',
-})).filter((item) => item.url || item.attachment_id);
+const _durableRetryAttachments = (items) => buildDurableRetryAttachments(items);
 
 // [P2-FETCH-RETRY-ADAPTIVE · 2026-05-19] Política de reintento por tipo
 // de error para `fetchSessionMessages`. Pre-fix: hardcoded `retryCount < 2`
@@ -3126,59 +3096,80 @@ const AgentPage = () => {
     const handleSendRef = useRef(null);
 
     // --- Modo voz (antes «Modo Llamada») ---
-    // [P1-PLAN-LOTE-682 · 2026-09-28] Vuelve con la voz del propio dispositivo: el reconocimiento del dictado para oír
-    // y `speechSynthesis` para hablar (el ElevenLabs de pago que lo apagó ya no interviene). Cada turno hablado es un
-    // mensaje normal de este chat —cuota, memoria, herramientas y filtros clínicos de siempre— con `is_call_mode`,
-    // que en el backend elige el prompt de voz (breve, sin formato). El bucle vive en `useConversacionPorVoz`.
-    const vozDelTelefono = useConversacionPorVoz({
-        locale: getLocale(),
-        esNativa: isNativeApp(),
-        saludo: t('Te escucho.'),
-        enviar: (texto) => {
-            trackEvent('coach_voz_turno');
-            return handleSendRef.current?.(texto);
-        },
-    });
-    // [P1-PLAN-LOTE-905 · 2026-09-29] Con la prueba de GPT-Live-1 habilitada para esta cuenta (servidor), el modo voz
-    // habla con OpenAI en vivo y el coach de siempre piensa detrás. Cada turno lo guarda el servidor: aquí se recarga
-    // el chat y se aplica lo que el coach cambió (ajustes, Nevera), como en el `done` de un turno escrito.
+    // [P1-PLAN-LOTE-682 · 2026-09-28] [Fase 3] Carga perezosa en `features/coach/VoiceCoachBridge`
+    // para mantener la pila de voz y WebRTC Live fuera del chunk inicial de `AgentPage`.
+    const MODO_VOZ_DESHABILITADO = true;
     const fetchSessionMessagesRef = useRef(null);
-    const vozEnVivo = useConversacionLive({
-        sessionId: currentSessionId,
-        locale: getLocale(),
-        alError: ({ mensaje }) => { toast.error(t(mensaje)); },
-        alNovedad: (n) => {
-            if (n?.turno_completo !== false) {
-                if (!n?.aviso_diario) trackEvent('coach_voz_live_turno');
-                try { fetchSessionMessagesRef.current?.(currentSessionIdRef.current); } catch { /* el próximo */ }
-            }
-            const _uidVoz = session?.user?.id || userProfile?.id;
+    const voiceBridgeRef = useRef(null);
+    const [voiceBridgeMounted, setVoiceBridgeMounted] = useState(!MODO_VOZ_DESHABILITADO);
+    const [voicePendingOpen, setVoicePendingOpen] = useState(false);
+    const [voiceUiState, setVoiceUiState] = useState(() => ({
+        abierto: false,
+        disponible: isLocalVoiceCapable(isNativeApp()),
+    }));
+    const handleVoiceEnviar = useCallback((texto) => {
+        trackEvent('coach_voz_turno');
+        return handleSendRef.current?.(texto);
+    }, []);
+    const handleVoiceError = useCallback((mensaje) => {
+        toast.error(t(mensaje));
+    }, [t]);
+    const handleVoicePendingConsumed = useCallback(() => {
+        setVoicePendingOpen(false);
+    }, []);
+    const handleVoiceNovedad = useCallback((n) => {
+        if (n?.turno_completo !== false) {
+            if (!n?.aviso_diario) trackEvent('coach_voz_live_turno');
+            try { fetchSessionMessagesRef.current?.(currentSessionIdRef.current); } catch { /* el próximo */ }
+        }
+        const _uidVoz = session?.user?.id || userProfile?.id;
+        void import('../utils/cambiosDeVoz').then(({ aplicarCambiosDeVoz }) => {
             aplicarCambiosDeVoz(n, {
                 refrescarPerfil: refreshProfileAndPlan,
                 restaurarPlan: () => (_uidVoz ? restoreSessionData(_uidVoz) : null),
             });
-            if (n?.ajustes_de_app) {
-                const _uid = session?.user?.id || userProfile?.id;
-                aplicarAjustesDelCoach(n.ajustes_de_app, {
-                    navigate,
-                    ubicacion: location,
-                    setLocale,
-                    guardarIdioma: (code) => fetchWithAuth('/api/profile', {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ fields: { locale: code } }),
-                    }),
-                    updateData,
-                    refrescarPerfil: refreshProfileAndPlan,
-                    restaurarPlan: () => (_uid ? restoreSessionData(_uid) : null),
-                    sincronizarAvisos: () => import('../utils/avisosDeComida').then((m) => m.sincronizarAvisosLocales()),
-                    pedirFormulario: pedirCompletarFormulario,
-                    modoContador: isTrackingMode(userProfile, planData),
-                });
+        }).catch(() => {});
+        if (n?.ajustes_de_app) {
+            const _uid = session?.user?.id || userProfile?.id;
+            aplicarAjustesDelCoach(n.ajustes_de_app, {
+                navigate,
+                ubicacion: location,
+                setLocale,
+                guardarIdioma: (code) => fetchWithAuth('/api/profile', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fields: { locale: code } }),
+                }),
+                updateData,
+                refrescarPerfil: refreshProfileAndPlan,
+                restaurarPlan: () => (_uid ? restoreSessionData(_uid) : null),
+                sincronizarAvisos: () => import('../utils/avisosDeComida').then((m) => m.sincronizarAvisosLocales()),
+                pedirFormulario: pedirCompletarFormulario,
+                modoContador: isTrackingMode(userProfile, planData),
+            });
+        }
+    }, [session?.user?.id, userProfile, planData, refreshProfileAndPlan, restoreSessionData, navigate, location, setLocale, updateData]);
+
+    const vozCoach = useMemo(() => ({
+        abierto: voiceUiState.abierto,
+        disponible: voiceUiState.disponible,
+        abrir: () => {
+            if (voiceBridgeRef.current) {
+                voiceBridgeRef.current.abrir();
+            } else {
+                setVoicePendingOpen(true);
+                setVoiceBridgeMounted(true);
             }
         },
-    });
-    const vozCoach = vozDelTelefono.abierto ? vozDelTelefono : (vozEnVivo.disponible ? vozEnVivo : vozDelTelefono);
+        cerrar: () => {
+            setVoicePendingOpen(false);
+            voiceBridgeRef.current?.cerrar();
+        },
+        hablar: (texto) => voiceBridgeRef.current?.hablar(texto),
+        notificarBorrado: (texto) => voiceBridgeRef.current?.notificarBorrado(texto),
+        siguienteTrozoParaVoz: (texto, esPrimero) =>
+            voiceBridgeRef.current?.siguienteTrozoParaVoz(texto, esPrimero) ?? 0,
+    }), [voiceUiState.abierto, voiceUiState.disponible]);
     const isCallModeActive = vozCoach.abierto;
     const avisarBorrado = vozCoach.notificarBorrado;
     const usuarioDeVoz = session?.user?.id || userProfile?.id;
@@ -3207,38 +3198,18 @@ const AgentPage = () => {
     const isPlayingAudio = useRef(false);
     const audioPlayerRef = useRef(null);
 
-    // [P2-AGENT-UNMOUNT-CLEANUP · 2026-05-30] Al desmontar AgentPage (cambio de
-    // ruta SPA hacia Nevera/Plan/Dashboard, cerrar el chat) abortar el stream
-    // SSE en vuelo + parar el reconocimiento de voz + pausar el audio TTS.
-    // Pre-fix NO existía cleanup de unmount (todos los `.abort()` vivían en
-    // handlers interactivos: barge-in, botón stop, toggle de dictado). El
-    // `while (reader.read())` de handleSend seguía corriendo tras el unmount →
-    // setState sobre un componente desmontado + stream backend abierto hasta
-    // completar + micrófono caliente en background. El billing ya es idempotente
-    // (P2-AUDIT-NEW-2) → esto es fuga de recursos/mic, no doble cobro. Solo
-    // corre en teardown (deps []), sin cambio de comportamiento en montaje.
     useEffect(() => () => {
         try { abortControllerRef.current?.abort(); } catch (_e) { /* noop */ }
         try { recognitionRef.current?.stop(); } catch (_e) { /* noop */ }
         try { audioPlayerRef.current?.pause(); } catch (_e) { /* noop */ }
     }, []);
 
-    // [P1-PLAN-LOTE-682] Las frases que el stream suelta en modo voz (ver «Extraer oraciones completas para TTS» en
-    // handleSend) las dice ahora el propio dispositivo. La limpieza del texto (formato, emojis, unidades) es de
-    // `utils/vozDelCoach.js`. El motor de ElevenLabs (P1-DEADCODE-TTS) ya no se usa para nada.
     const hablarModoVoz = vozCoach.hablar;
     const queueTTS = useCallback((text) => {
         hablarModoVoz(text);
     }, [hablarModoVoz]);
-    // Abrir el modo voz es un TOQUE (iOS no deja hablar sin gesto). Con un turno en vuelo no se abre: el primer
-    // mensaje hablado chocaría con el candado del turno y se perdería.
-    // [P1-PLAN-LOTE-688] Minimizado a una burbuja para moverse por la app mientras habla: el chat sigue montado (oculto)
-    // al cambiar de pestaña, así que el turno de voz, su stream y los avisos de «refrescar» siguen vivos.
-    // …y ABRE minimizado (el dueño: «que se minimice de primeras para que el usuario sepa que se puede hacer; si quiere
-    // agrandarlo, que lo decida él»). La primera vez, el bocadillo lo dice con palabras hasta que empieza a hablar.
     const [vozMinimizada, setVozMinimizada] = useState(true);
     const [pistaDeLaBurbuja, setPistaDeLaBurbuja] = useState(false);
-    const MODO_VOZ_DESHABILITADO = true;
     const abrirModoVoz = () => {
         if (MODO_VOZ_DESHABILITADO) {
             toast.info(t('Modo de voz deshabilitado'), {
@@ -3266,12 +3237,12 @@ const AgentPage = () => {
         }
         vozCoach.abrir();
     };
-    const cerrarModoVoz = () => {
+    const cerrarModoVoz = useCallback(() => {
         vozCoach.cerrar();
         setVozMinimizada(true);
         setPistaDeLaBurbuja(false);
         trackEvent('coach_voz_cerrado');
-    };
+    }, [vozCoach]);
 
     // [P1-DEADCODE-TTS · seguimiento] `toggleCallMode` y `toggleDictation`
     // eliminados como dead code (0 callers tras desactivar la VOZ — ver marker
@@ -5385,21 +5356,11 @@ const AgentPage = () => {
                         }
 
                         buffer += decoder.decode(value, { stream: true });
-                        const lines = buffer.split('\n');
+                        const { events: sseEvents, remainder } = parseCoachSseBuffer(buffer);
+                        buffer = remainder;
 
-                        // Guardar la última línea incompleta en el buffer
-                        buffer = lines.pop() || "";
-
-                        for (const line of lines) {
-                            if (line.trim().startsWith('data: ')) {
-                                // [P2-CHAT-FRONT-AUDIT · 2026-09-14] Solo el JSON roto se ignora; un
-                                // fallo de los handlers de abajo ya NO se traga en silencio.
-                                let dataObj;
-                                try {
-                                    dataObj = JSON.parse(line.trim().substring(6));
-                                } catch {
-                                    continue; // línea JSON rota o cortada: se ignora
-                                }
+                        for (const dataObj of sseEvents) {
+                            {
                                 try {
 
                                     if (dataObj.type === 'progress') {
@@ -5483,12 +5444,12 @@ const AgentPage = () => {
                                         // [P1-PLAN-LOTE-684] TODAS las que ya estén (antes salía una por evento del
                                         // stream) y la primera en su primera coma: ver `siguienteTrozoParaVoz`.
                                         if (callModeRef.current) {
-                                            let largo = siguienteTrozoParaVoz(fullText.substring(lastSpokenIndex), lastSpokenIndex === 0);
+                                            let largo = vozCoach.siguienteTrozoParaVoz(fullText.substring(lastSpokenIndex), lastSpokenIndex === 0);
                                             while (largo > 0) {
                                                 const sentenceToSpeak = fullText.substring(lastSpokenIndex, lastSpokenIndex + largo).trim();
                                                 lastSpokenIndex += largo;
                                                 if (sentenceToSpeak) queueTTS(sentenceToSpeak);
-                                                largo = siguienteTrozoParaVoz(fullText.substring(lastSpokenIndex), false);
+                                                largo = vozCoach.siguienteTrozoParaVoz(fullText.substring(lastSpokenIndex), false);
                                             }
                                         }
 
@@ -7675,23 +7636,28 @@ const AgentPage = () => {
                 </div> {/* End of Chat Area Container */}
             </div>
 
-            {/* [P1-PLAN-LOTE-682] La pantalla del modo voz (portal a body, como las hojas de abajo). */}
-            {vozCoach.abierto && (
+            {/* [P1-PLAN-LOTE-682] [Fase 3] El modo voz se carga bajo demanda en VoiceCoachBridge. */}
+            {voiceBridgeMounted && (
                 <Suspense fallback={null}>
-                    <ModoVoz
-                        estado={vozCoach.estado}
-                        oido={vozCoach.oido}
-                        dicho={vozCoach.dicho}
-                        error={vozCoach.error}
-                        pulso={vozCoach.pulso}
-                        estadoDelTurno={typeof streamingStatus === 'string' ? streamingStatus : ''}
-                        onTocar={vozCoach.tocar}
-                        onCerrar={cerrarModoVoz}
-                        minimizado={vozMinimizada}
+                    <VoiceCoachBridge
+                        ref={voiceBridgeRef}
+                        sessionId={currentSessionId}
+                        locale={getLocale()}
+                        esNativa={isNativeApp()}
+                        saludo={t('Te escucho.')}
+                        enviar={handleVoiceEnviar}
+                        onAlNovedadVoz={handleVoiceNovedad}
+                        onErrorToast={handleVoiceError}
+                        streamingStatus={streamingStatus}
+                        vozMinimizada={vozMinimizada}
                         onMinimizar={() => { setVozMinimizada(true); trackEvent('coach_voz_minimizado'); }}
                         onExpandir={() => setVozMinimizada(false)}
-                        enChat={isAgentRouteActive}
+                        isAgentRouteActive={isAgentRouteActive}
                         pistaBurbuja={pistaDeLaBurbuja ? t('Puedes moverte por la app mientras hablamos') : ''}
+                        onCerrarVoz={cerrarModoVoz}
+                        onStateChange={setVoiceUiState}
+                        pendingOpen={voicePendingOpen}
+                        onPendingOpenConsumed={handleVoicePendingConsumed}
                     />
                 </Suspense>
             )}

@@ -323,9 +323,11 @@ describe('useConversacionLive', () => {
 
 describe('cableado en AgentPage', () => {
     it('con la prueba habilitada el modo voz es el de GPT-Live-1; si no, el de siempre', () => {
-        const src = readFileSync(join(__dirname, '..', 'pages', 'AgentPage.jsx'), 'utf8');
-        expect(src).toContain('const vozCoach = vozDelTelefono.abierto ? vozDelTelefono : (vozEnVivo.disponible ? vozEnVivo : vozDelTelefono);');
-        expect(src).not.toContain('setUsarVozDelTelefono');
-        expect(src).toContain('fetchSessionMessagesRef.current?.(currentSessionIdRef.current)');
+        const agentSrc = readFileSync(join(__dirname, '..', 'pages', 'AgentPage.jsx'), 'utf8');
+        const bridgeSrc = readFileSync(join(__dirname, '..', 'features', 'coach', 'VoiceCoachBridge.tsx'), 'utf8');
+        expect(bridgeSrc).toContain('const vozCoach = vozDelTelefono.abierto ? vozDelTelefono : (vozEnVivo.disponible ? vozEnVivo : vozDelTelefono);');
+        expect(bridgeSrc).not.toContain('setUsarVozDelTelefono');
+        expect(agentSrc).toContain('VoiceCoachBridge');
+        expect(agentSrc).toContain('fetchSessionMessagesRef.current?.(currentSessionIdRef.current)');
     });
 });
