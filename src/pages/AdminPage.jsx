@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { fetchWithAuth } from '../config/api';
 import { CABECERA_ACCION } from '../utils/adminCuentas';
+import { clearOAuthReturnTo } from '../utils/oauthReturnTo';
 import AdminAjustesResumen from './AdminAjustesResumen';
 import AdminCuentas from './AdminCuentas';
 import styles from './AdminPage.module.css';
@@ -556,6 +557,7 @@ function AdminPanel() {
 
     // Comprobación de acceso al montar: incluso si `sessionStorage` restauró `vista = 'cuentas'`, un no-admin sale a `/dashboard`.
     useEffect(() => {
+        clearOAuthReturnTo();
         let vivo = true;
         fetchWithAuth('/api/admin/yo')
             .then((r) => {

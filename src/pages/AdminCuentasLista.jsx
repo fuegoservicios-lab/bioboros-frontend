@@ -4,7 +4,7 @@
 // correos sin partirse a mitad de palabra en escritorio con columna fija al desplazar, copia rápida al
 // portapapeles, barra de selección destacada y botón para limpiar búsqueda.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy, Download, Search, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Download, Monitor, Search, Smartphone, Trash2, X } from 'lucide-react';
 import { fetchWithAuth } from '../config/api';
 import AdminDialogoMotivo from './AdminDialogoMotivo';
 import AdminDialogoEliminar from './AdminDialogoEliminar';
@@ -58,6 +58,8 @@ const TEXTOS = {
     rachaActiva: 'racha activa',
     sinRacha: 'sin racha',
     tooltipRegistro: 'Fecha en que creó su cuenta',
+    sinDispositivo: 'Sin datos',
+    tambienEn: (lista) => `también ${lista}`,
     sinActividad: 'Sin actividad',
     prueba: 'Prueba',
     avisoPendiente: 'Aviso pendiente',
@@ -65,6 +67,8 @@ const TEXTOS = {
     verificadorAndroid: 'Verificador Android',
     copiarLinkPortal: 'Link del panel',
     linkPortalCopiado: 'Link copiado',
+    copiarLinkVerificadores: 'Link verificadores',
+    linkVerificadoresCopiado: 'Link copiado',
     progresoPlay: (n) => `Google Play: ${n} / 12 verificadores Android`,
     faltanPlay: (n) => (n >= 12 ? 'Mínimo de 12 alcanzado; revisa sus 14 días activos.' : `Faltan ${12 - n} para completar los 12 mínimos.`),
     vacio: 'Ninguna cuenta coincide.',
@@ -98,17 +102,21 @@ const TEXTOS = {
 const FILTROS = [
     ['todas', 'Todas'], ['prueba', 'De prueba'], ['sin_marcar', 'Sin marcar'], ['activas_7d', 'Activas (7 días)'],
     ['inactivas_14d', 'Inactivas (14 días o más)'], ['con_plan', 'Con plan'], ['seguimiento', 'En seguimiento'],
-    ['verificadores_android', 'Verificadores Android'],
+    ['verificadores_android', 'Verificadores Android'], ['iphone', 'Usan iPhone'], ['android', 'Usan Android'],
 ];
+// [I18N-EXEMPT: panel interno del dueño, solo español] [P1-PLAN-LOTE-1190] El dispositivo de la cuenta.
+const NOMBRE_DISPOSITIVO = { ios: 'iPhone', android: 'Android', web: 'Web' };
 // [I18N-EXEMPT: panel interno del dueño, solo español]
 const ORDENES = [['actividad', 'Última actividad'], ['alta', 'Fecha de registro'], ['comidas', 'Comidas registradas'], ['gasto', 'Gasto de IA']];
 // [I18N-EXEMPT: panel interno del dueño, solo español] Columnas de cifras: en el teléfono cada una rotula su celda.
 const COLUMNAS = {
+    dispositivo: 'Dispositivo (el último en que la usó)',
     ultima: 'Último uso', comidas: 'Comidas', planes: 'Planes', mensajes: 'Mensajes al coach', escaneos: 'Escaneos',
     gasto: 'Gasto de IA (30 días)', continuos: 'Días activos continuos', alta: 'Cuenta creada',
 };
 // [I18N-EXEMPT: panel interno del dueño, solo español] Cabeceras compactas de una línea en la tabla de escritorio.
 const CABECERAS = {
+    dispositivo: 'Dispositivo',
     ultima: 'Último uso', comidas: 'Comidas', planes: 'Planes', mensajes: 'Coach', escaneos: 'Escaneos',
     gasto: 'Gasto 30d', continuos: 'Días activos continuos', alta: 'Cuenta creada',
 };
@@ -131,6 +139,8 @@ function FilaCuenta({ c, elegida, onElegir, onAbrir }) {
     const viva = marcaViva(c.prueba);
     const gastoAlto = Number(a.gasto_ia_30d_usd) >= 1;
     const sub = [c.nombre, NOMBRE_PLAN[c.plan_efectivo] || c.plan_efectivo, NOMBRE_MODO[c.modo], c.pais].filter(Boolean).join(' · ');
+    const disp = c.dispositivo?.ultimo || null;
+    const otrosDisp = (c.dispositivo?.todos || []).filter((p) => p !== disp).map((p) => NOMBRE_DISPOSITIVO[p] || p);
 
     const copiar = async (e) => {
         e.stopPropagation();
@@ -193,6 +203,19 @@ function FilaCuenta({ c, elegida, onElegir, onAbrir }) {
                     </div>
                 </div>
             </td>
+            <td data-etiqueta={COLUMNAS.dispositivo} className={styles.celdaDispositivo}>
+                {disp ? (
+                    <>
+                        <span className={styles.dispositivo} data-plataforma={disp}>
+                            {disp === 'web'
+                                ? <Monitor size={14} strokeWidth={2} aria-hidden="true" />
+                                : <Smartphone size={14} strokeWidth={2} aria-hidden="true" />}
+                            {NOMBRE_DISPOSITIVO[disp] || disp}
+                        </span>
+                        {otrosDisp.length > 0 && <span className={styles.nota}>{TEXTOS.tambienEn(otrosDisp.join(', '))}</span>}
+                    </>
+                ) : <span className={styles.cero}>{TEXTOS.sinDispositivo}</span>}
+            </td>
             <td data-etiqueta={COLUMNAS.ultima} className={styles.fecha}>
                 {a.ultima ? (
                     <>
@@ -254,6 +277,7 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
     const [resultado, setResultado] = useState(null);
     const [descargando, setDescargando] = useState(false);
     const [linkCopiado, setLinkCopiado] = useState(false);
+    const [linkVerifCopiado, setLinkVerifCopiado] = useState(false);
     const [errorCsv, setErrorCsv] = useState('');
     const refTodas = useRef(null);
     const resumenRef = useRef(null);
@@ -401,9 +425,17 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
 
     const copiarPortal = async () => {
         const origen = typeof window !== 'undefined' ? window.location.origin : '';
-        if (await copiarTexto(`${origen}/verificadores`)) {
+        if (await copiarTexto(`${origen}/admin`)) {
             setLinkCopiado(true);
             setTimeout(() => setLinkCopiado(false), 1800);
+        }
+    };
+
+    const copiarVerificadores = async () => {
+        const origen = typeof window !== 'undefined' ? window.location.origin : '';
+        if (await copiarTexto(`${origen}/verificadores`)) {
+            setLinkVerifCopiado(true);
+            setTimeout(() => setLinkVerifCopiado(false), 1800);
         }
     };
 
@@ -462,6 +494,10 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
                     <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={copiarPortal}>
                         {linkCopiado ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={14} strokeWidth={2.2} aria-hidden="true" />}
                         {linkCopiado ? TEXTOS.linkPortalCopiado : TEXTOS.copiarLinkPortal}
+                    </button>
+                    <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={copiarVerificadores}>
+                        {linkVerifCopiado ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={14} strokeWidth={2.2} aria-hidden="true" />}
+                        {linkVerifCopiado ? TEXTOS.linkVerificadoresCopiado : TEXTOS.copiarLinkVerificadores}
                     </button>
                     <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={descargar} aria-disabled={descargando || undefined}>
                         <Download size={14} strokeWidth={2.2} aria-hidden="true" />
@@ -573,6 +609,7 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
                             <tr>
                                 <th scope="col" className={styles.celdaSeleccion}><span className={styles.srOnly}>{TEXTOS.seleccion}</span></th>
                                 <th scope="col" className={styles.thCuenta}>{TEXTOS.cuenta}</th>
+                                <th scope="col" title={COLUMNAS.dispositivo}>{CABECERAS.dispositivo}</th>
                                 <th scope="col" title={COLUMNAS.ultima}>{CABECERAS.ultima}</th>
                                 <th scope="col" className={styles.num} title={COLUMNAS.comidas}>{CABECERAS.comidas}</th>
                                 <th scope="col" className={styles.num} title={COLUMNAS.planes}>{CABECERAS.planes}</th>

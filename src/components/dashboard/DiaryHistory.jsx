@@ -50,7 +50,7 @@ import { formatDate, formatNumber, getLocale, useT, useTn } from '../../i18n';
 import { useAssessment } from '../../context/AssessmentContext';
 import { nombreDeFila } from '../../utils/nombreDeRegistro';
 import MicrosList from './MicrosList';
-import { resumirMicros, useMicrosSubtitulo } from './microsShared';
+import { resumirMicros, useMicrosSubtitulo, recordarPanel } from './microsShared';
 import LogMealModal from './LogMealModal';
 // [P1-PLAN-LOTE-721 · 2026-09-28] La fila abre la ficha del plato (perezosa, como el escáner) y lleva la miniatura de la
 // foto del escáner si este dispositivo la guardó.
@@ -571,6 +571,7 @@ const DiaryHistory = ({ userId, open, onClose, targetCalories = 2000, targetMacr
         const res = await fetchWithAuth(`/api/diary/consumed/${userId}?date=${iso}&tzOffset=${tzOffset}`);
         if (!res.ok) throw new Error('respuesta no OK');
         const data = await res.json();
+        recordarPanel(data?.totals?.micros_coverage?.panel);   // [P1-PLAN-LOTE-1207 · F3]
         // [P1-COMPARTIR-DIA-PASADO] `iso`: la fecha viaja CON sus datos. Mientras carga otro día, `dia` sigue
         // siendo el anterior, y compartir no puede juntar las cifras de uno con la fecha del otro.
         const filtradas = Array.isArray(data?.meals)

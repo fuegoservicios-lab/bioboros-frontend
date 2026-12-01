@@ -20,9 +20,11 @@ const leer = (rel) => fs.readFileSync(path.resolve(raiz, rel), 'utf-8');
 describe('[P1-PLAN-LOTE-155 · B] el tope del coach no invita a comprar dentro de la app', () => {
     const agente = leer('src/pages/AgentPage.jsx');
 
-    it('el copy del 402 se bifurca por `nativeHidesCommerce()`', () => {
+    // [P1-PLAN-LOTE-1189 · 2026-11-27] El gate pasó de «ser nativo» a «poder comprar» (`canShowUpgrade`): el
+    // iPhone con compras de Apple SÍ puede invitar a mejorar; un binario sin compras sigue sin hacerlo.
+    it('el copy del 402 se bifurca por `canShowUpgrade()`', () => {
         const bloque = agente.slice(agente.indexOf('    402: {'), agente.indexOf('    409: {'));
-        expect(bloque).toContain('nativeHidesCommerce()');
+        expect(bloque).toContain('!canShowUpgrade()');
         expect(bloque).toContain("t('Llegaste al límite mensual de mensajes con el coach.')");
         expect(bloque).toContain("t('Llegaste al límite mensual de tu plan. Actualiza para seguir conversando.')");
     });
@@ -30,7 +32,7 @@ describe('[P1-PLAN-LOTE-155 · B] el tope del coach no invita a comprar dentro d
     it('la rama nativa NO contiene ninguna invitación a mejorar de plan', () => {
         const bloque = agente.slice(agente.indexOf('    402: {'), agente.indexOf('    409: {'));
         const ramaNativa = bloque.slice(
-            bloque.indexOf('nativeHidesCommerce()'),
+            bloque.indexOf('!canShowUpgrade()') + '!canShowUpgrade()'.length,
             bloque.indexOf(': t(\'Llegaste al límite mensual de tu plan'),
         );
         expect(ramaNativa).not.toMatch(/Actualiza|Mejora|Upgrade/i);

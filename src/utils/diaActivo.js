@@ -22,6 +22,27 @@ export async function pedirDiaActivo() {
     }
 }
 
+// [P1-PLAN-LOTE-1197 · 2026-11-28] Uso REAL (ratón, teclas, toques, abrir la app): «estoy despierto» sin tener que
+// escribir. Solo con la página VISIBLE y tras un gesto humano; como mucho una cada 5 min (el servidor lo vuelve a
+// imponer). Una pestaña abierta toda la noche no mueve el ratón: el hueco de sueño sigue apareciendo.
+export const USO_CADA_MS = 5 * 60 * 1000;
+let _ultimoUso = 0;
+export function _reiniciarUsoParaPruebas() { _ultimoUso = 0; }
+
+export function marcarUso(ahora = Date.now()) {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
+    if (ahora - _ultimoUso < USO_CADA_MS) return false;
+    _ultimoUso = ahora;
+    // [P1-PLAN-LOTE-1220] el servidor decide el seguimiento de comida al abrir la app; si escribió, el chat se recarga
+    fetchWithAuth('/api/diary/interaccion', { method: 'POST' })
+        .then((r) => (r && r.ok && typeof r.json === 'function' ? r.json() : null))
+        .then((d) => {
+            if (d && d.coach && typeof window !== 'undefined') window.dispatchEvent(new Event('mealfit:refresh-chat'));
+        })
+        .catch(() => { /* sin red: la próxima vale */ });
+    return true;
+}
+
 export async function elegirDiaActivo(accion) {
     const r = await fetchWithAuth('/api/diary/dia-activo', {
         method: 'POST',

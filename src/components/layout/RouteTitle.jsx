@@ -109,6 +109,7 @@ const KNOWN_REDIRECTS = ['/cookies', '/pantry', '/mi-nevera', '/configuracion', 
 // [I18N-EXEMPT: panel interno del dueño, solo español]
 const RUTAS_INTERNAS = {
     '/admin': 'Panel de administración',
+    '/admin/acceso': 'Acceso al panel',
     '/verificadores': 'Seguimiento de verificadores',
 };
 

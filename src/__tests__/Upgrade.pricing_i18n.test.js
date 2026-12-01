@@ -52,7 +52,9 @@ describe('[P1-PRICING-I18N] las CLAVES internas no se traducen', () => {
     it('`Upgrade.jsx` nunca traduce el tier que viaja al checkout', () => {
         const src = leer('pages/Upgrade.jsx');
         // El `tier` de `renderPlanCard`/`handleUpgradeClick` es la clave cruda.
-        expect(src).toMatch(/renderPlanCard\('gratis',/);
+        expect(src).toMatch(/renderPlanCard\('basic',/);
+        // [P1-PLAN-LOTE-1196] sin tarjeta Gratis: no hay nada que comprar en ella
+        expect(src).not.toMatch(/renderPlanCard\('gratis',/);
         expect(src).toMatch(/renderPlanCard\('ultra',/);
         expect(src).not.toMatch(/renderPlanCard\(t\(/);
     });

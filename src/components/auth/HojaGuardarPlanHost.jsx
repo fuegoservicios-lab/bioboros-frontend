@@ -17,9 +17,13 @@ const HojaGuardarPlan = lazy(() => import('./HojaGuardarPlan'));
 // `lazy()` más en App.jsx escribía en el arranque su lista de trozos (techo de `scripts/presupuestos.mjs`, ya excedido
 // por otras causas); desde aquí esa lista viaja en este trozo. No depende de `hojaPedida`: se monta siempre.
 const ConsentimientoIAHost = lazy(() => import('../../consent/ConsentimientoIAHost'));
+// [P1-PLAN-LOTE-1189] La hoja «Llegaste al tope» cuelga de aquí por lo mismo que el permiso de la IA: host raíz, fuera
+// del apex, perezoso, sin sumar un `lazy()` al arranque de App.jsx.
+const HojaDeTopeHost = lazy(() => import('../topes/HojaDeTopeHost'));
 const hostDelPermisoIA = (
     <Suspense fallback={null}>
         <ConsentimientoIAHost />
+        <HojaDeTopeHost />
     </Suspense>
 );
 

@@ -27,11 +27,14 @@ describe('chatTimeline (puro)', () => {
         expect(daySeparatorLabel(hoy, null, { t, formatDate, now })).toBeNull();
         expect(daySeparatorLabel(agosto, null, { t, formatDate, now })).toBeNull();
         // cambios de día dentro del hilo
-        expect(daySeparatorLabel(hoy, ayer, { t, formatDate, now })).toBe('Hoy');
-        expect(daySeparatorLabel(ayer, agosto, { t, formatDate, now })).toBe('Ayer');
+        // [1197] el cambio de día lleva también la hora
+        expect(daySeparatorLabel(hoy, ayer, { t, formatDate, now })).toMatch(/^Hoy · 9:05/);
+        expect(daySeparatorLabel(ayer, agosto, { t, formatDate, now })).toMatch(/^Ayer · /);
         expect(daySeparatorLabel(agosto, anno, { t, formatDate, now })).toMatch(/24 de agosto/);
         expect(daySeparatorLabel(anno, { created_at: new Date(2025, 11, 30).toISOString() }, { t, formatDate, now })).toMatch(/2025/);
-        expect(daySeparatorLabel(hoy, { created_at: new Date(2026, 8, 3, 8, 0).toISOString() }, { t, formatDate, now })).toBeNull();
+        // [1197] mismo día: con menos de 1 h, nada; con 1 h o más, la hora
+        expect(daySeparatorLabel(hoy, { created_at: new Date(2026, 8, 3, 8, 30).toISOString() }, { t, formatDate, now })).toBeNull();
+        expect(daySeparatorLabel(hoy, { created_at: new Date(2026, 8, 3, 8, 0).toISOString() }, { t, formatDate, now })).toMatch(/^9:05/);
     });
     it('una burbuja local sin fecha en medio no provoca un segundo «Hoy»', () => {
         const a = { created_at: new Date(2026, 8, 3, 9, 0).toISOString() };
@@ -39,8 +42,9 @@ describe('chatTimeline (puro)', () => {
         const b = { created_at: new Date(2026, 8, 3, 12, 0).toISOString() };
         const msgs = [a, stop, b];
         expect(previousDatedMessage(msgs, 2)).toBe(a);
-        expect(daySeparatorLabel(b, previousDatedMessage(msgs, 2), { t, formatDate, now })).toBeNull();
-        expect(daySeparatorLabel(b, a, { t, formatDate, now })).toBeNull();   // mismo día: sin etiqueta
+        // [1197] 3 h después, el mismo día: solo la hora (nunca un segundo «Hoy»)
+        expect(daySeparatorLabel(b, previousDatedMessage(msgs, 2), { t, formatDate, now })).toMatch(/^12:00/);
+        expect(daySeparatorLabel(b, a, { t, formatDate, now })).not.toMatch(/Hoy/);
     });
     it('sin fecha no hay separador ni hora; el saludo usa welcomeAt', () => {
         expect(daySeparatorLabel({ content: 'x' }, null, { t, formatDate, now })).toBeNull();
@@ -81,7 +85,8 @@ describe('acciones rápidas con el hilo corto', () => {
         // cinco condiciones que este test vigila —hilo corto, sin turno activo, caja vacía— siguen intactas.
         // [P1-PLAN-LOTE-411] la guarda vive en `atajosVisibles` (la usa también la lectura de los números del día)
         // [P1-PLAN-LOTE-691] las ACCIONES ya no dependen de ≤4 mensajes: con el hilo largo quedan solo ellas (soloAcciones)
-        expect(AGENT).toContain('const atajosVisibles = isMobile && messages.length > 0 && !isTurnActive');
+        // [1198] en PC también, pero SOLO mientras un aviso del coach espera respuesta
+        expect(AGENT).toContain('const atajosVisibles = (isMobile || Boolean(comidaDelAviso)) && messages.length > 0 && !isTurnActive');
         expect(AGENT).toContain('soloAcciones: messages.length > 4');
         // [P1-COACH-PORTADA] en la portada (solo el saludo) las píldoras ceden su sitio a las tarjetas de la portada
         expect(AGENT).toContain('&& !isLoadingHistory && !input.trim() && !_dudasDeEsteChat && !enPortada;');

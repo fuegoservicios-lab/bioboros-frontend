@@ -29,11 +29,11 @@ describe('Dashboard: botón sin créditos', () => {
         expect(src.slice(h, h + 120)).toContain("? 'none'");
         expect(src).toContain('.new-plan-btn:hover:not(:disabled):not([aria-disabled="true"])');
     });
-    it('el aviso dice cuándo se renuevan y ofrece Mejorar plan salvo en nativo', () => {
-        expect(src).toContain("toast.error(t('Sin créditos este mes'), {");
-        expect(src).toContain("t('Se renuevan el {fecha}.', { fecha: _fecha })");
-        expect(src).toContain("nativeHidesCommerce() ? {} : { action: { label: t('Mejorar plan')");
-        expect(src).toContain("timeZone: 'UTC'");
+    // [P1-PLAN-LOTE-1189] Sin créditos → la hoja «Llegaste al tope» (cuándo vuelven + «Ver planes» donde se puede
+    // comprar, que decide la propia hoja con `canShowUpgrade`), siempre: lo pidió con un botón.
+    it('sin créditos abre la hoja del tope con la fecha de renovación', () => {
+        expect(src).toContain("avisarTope({ codigo: 'generacion_mes', renueva: _reset.toISOString(), forzar: true })");
+        expect(src).toContain('Date.UTC(_now.getUTCFullYear(), _now.getUTCMonth() + 1, 1)');
         expect(src).not.toContain('No tienes créditos de regeneración disponibles.');
     });
 });

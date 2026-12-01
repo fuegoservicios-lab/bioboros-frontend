@@ -25,6 +25,7 @@ import { leerInvitacion, leerInvitacionCentro, anotarInvitacion, estadoLocal, de
 import { pedirCompletarFormulario } from '../../utils/completarFormulario';
 import { useT, useTn } from '../../i18n';
 import TrackingProgress from './TrackingProgress';
+import { recordarCondiciones } from './microsShared';
 import WaterTracker from './WaterTracker';
 import styles from './DashboardTracking.module.css';
 
@@ -188,6 +189,9 @@ const DashboardTracking = ({ modo = 'contador' }) => {
     const [targetsPedidas, setTargets] = useState(() => readTargetsCache(uid));
     // El perfil puede llegar DESPUÉS del primer render (uid null al nacer): la caché se consulta también aquí.
     const targets = targetsPedidas ?? readTargetsCache(uid);
+    // [P1-PLAN-LOTE-1209 · F4] El panel por condición del perfil (de /nutrition/targets): lo que importa para la condición
+    // declarada sale primero en la lista de micros, hoy y en los días anteriores. Sin condiciones, [] (orden de siempre).
+    if (targets) recordarCondiciones(Array.isArray(targets.condition_panel) ? targets.condition_panel : []);
 
     const cargar = useCallback(async () => {
         let nuevo;

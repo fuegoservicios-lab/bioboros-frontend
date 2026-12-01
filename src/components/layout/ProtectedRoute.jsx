@@ -34,7 +34,7 @@ const ProtectedRoute = ({ children, landing = false }) => {
             return children;
         }
         if (location.pathname === '/admin') {
-            return <Navigate to="/verificadores?acceso=admin" replace />;
+            return <Navigate to="/admin/acceso" replace />;
         }
         return <Navigate to="/login" replace />;
     }
@@ -77,6 +77,7 @@ const ProtectedRoute = ({ children, landing = false }) => {
     // destino sobrevive al estado que lo motiva es cambiar un rebote por una
     // pantalla rota.
     const isOnAccountSettings = location.pathname === '/dashboard/settings';
+    const isOnAdmin = location.pathname === '/admin';
 
     // [P1-GUEST-PLAN-RECOVERY · 2026-07-09] Recovery en progreso → forzar la pantalla de carga (/plan).
     // `PendingPipelineRecovery` poll-ea /pending-status desde /plan y navega al dashboard al completar
@@ -109,7 +110,7 @@ const ProtectedRoute = ({ children, landing = false }) => {
     // día: la Nevera se prepara DENTRO del wizard (paso final QPantryBuilder), así
     // que ningún usuario sin plan necesita entrar al dashboard y el guard vuelve a
     // ser uniforme.
-    if (!hasCompletedAssessment && !isOnAssessment && !isOnPlan && !isOnLanding && !isOnAccountSettings) {
+    if (!hasCompletedAssessment && !isOnAssessment && !isOnPlan && !isOnLanding && !isOnAccountSettings && !isOnAdmin) {
         return <Navigate to="/assessment" replace />;
     }
 

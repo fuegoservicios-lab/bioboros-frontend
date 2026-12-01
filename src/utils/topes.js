@@ -1,3 +1,5 @@
+import { planPagado } from './regalosCuenta';
+
 // [P1-PLAN-LOTE-1116 · 2026-11-20] Qué decir cuando un tope de uso frena (fotos del día, coach del día, voz del mes,
 // gasto de IA del mes). El backend manda el código en la cabecera `X-Tope` (o como `motivo` en la voz en vivo); aquí
 // se traduce. Cada frase dice qué SÍ puede hacer la persona: el contador y lo ya registrado nunca se frenan.
@@ -26,4 +28,34 @@ export function mensajeDeTope(codigo, tFn) {
         default:
             return null;
     }
+}
+
+// [P1-PLAN-LOTE-1189 · 2026-11-27] La hoja «Llegaste al tope» (components/topes/HojaDeTopeHost) escucha este evento.
+// `codigo` ∈ tope_fotos_dia | tope_coach_dia | tope_voz_mes | tope_mes_usd | coach_mes | generacion_mes;
+// `renueva` (opcional) = ISO de cuándo vuelve el cupo mensual.
+const EVENTO_TOPE = 'mealfit:tope';
+
+export function avisarTope(detalle) {
+    try {
+        if (detalle?.codigo && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVENTO_TOPE, { detail: detalle }));
+    } catch { /* best-effort: el aviso en línea de cada pantalla sigue ahí */ }
+}
+
+export function suscribirTopes(fn) {
+    if (typeof window === 'undefined') return () => {};
+    const h = (e) => fn(e?.detail || {});
+    window.addEventListener(EVENTO_TOPE, h);
+    return () => window.removeEventListener(EVENTO_TOPE, h);
+}
+
+const ORDEN_PLANES = ['gratis', 'basic', 'plus', 'ultra'];
+
+/** El plan que se ofrece al llegar al tope: el siguiente por encima de lo que DISFRUTA (cortesía incluida) y de lo
+ *  que paga. `null` para Max y para admin: a quien ya tiene lo más alto no se le vende nada. */
+export function planSiguiente(perfil) {
+    const efectivo = String(perfil?.plan_tier || 'gratis').toLowerCase();
+    if (efectivo === 'admin') return null;
+    const pagado = String(planPagado(perfil) || 'gratis').toLowerCase();
+    const actual = Math.max(ORDEN_PLANES.indexOf(efectivo), ORDEN_PLANES.indexOf(pagado), 0);
+    return ORDEN_PLANES[actual + 1] || null;
 }

@@ -432,6 +432,21 @@ function _avisoSigueVigente(msg, ahora = new Date(), comidasHoy = []) {
 }
 
 /**
+ * [P1-PLAN-LOTE-1198 · 2026-11-28] La comida del aviso del coach que sigue ESPERANDO respuesta (`'cena'`…), o null.
+ * Es lo que decide los atajos del momento: mientras el aviso está vivo, «Ya cené» / «Otra opción»; en cuanto se
+ * registra esa comida, se le contesta o vence su franja, desaparecen (el dueño: «las sugerencias deben desaparecer
+ * cuando cumplen su papel y aparecer otra cuando lo requiere»). Misma regla que esconde el aviso del hilo.
+ */
+export function avisoPendiente(msgs, ahora = new Date(), comidasHoy = []) {
+    const info = _clasificarColaAutomatica(msgs);
+    if (info.empty || info.untouched) return null;
+    const proactivos = info.unanswered.filter((m) => m && !m.isWelcome);
+    const latest = proactivos[proactivos.length - 1];
+    if (!latest || !_avisoSigueVigente(latest, ahora, comidasHoy)) return null;
+    return _inferirComidaDeAviso(latest.content);
+}
+
+/**
  * Verdadero si el hilo tiene aviso(s) automático(s) sin respuesta que están apilados,
  * ya fueron cumplidos al registrar esa comida o ya pasó su ventana útil.
  */

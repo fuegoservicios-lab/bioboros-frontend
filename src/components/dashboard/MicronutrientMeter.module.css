@@ -476,3 +476,8 @@
   .bar > i, .menuChev, .qChev, .menuToggle, .panel { transition: none; }
   .dotpulse { animation: none; }
 }
+
+/* [P1-PLAN-LOTE-1207 · F3] Todos los nutrientes del plan (panel ampliado del registro). */
+.ampliado { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--mn-line, var(--border)); }
+.ampliadoTitulo { margin: 0 2px 2px; font-size: .86rem; font-weight: 700; color: var(--text-main); }
+.ampliadoNota { margin: 0 2px 10px; font-size: .75rem; line-height: 1.5; color: var(--text-muted); }

@@ -41,9 +41,33 @@ export function metasEnNumeros(m) {
  * @param {object} [p.totales]       lo registrado hoy { calories, protein, carbs, fats }
  * @param {string[]} [p.comidas]     los meal_type registrados hoy
  * @param {boolean} [p.soloAcciones] [P1-PLAN-LOTE-691] conversación ya larga: solo «Escanear» y el informe (1074)
+ * @param {string|null} [p.avisoPendiente] [P1-PLAN-LOTE-1198] la comida del aviso del coach que espera respuesta
  * @returns {{id:string, tipo:'accion'|'mensaje', accion?:string, mensaje?:string, texto:string}[]}
  */
-export function atajosDelChat({ hora, modoContador, metas = null, totales = null, comidas = null, soloAcciones = false, t }) {
+export function atajosDelChat({ hora, modoContador, metas = null, totales = null, comidas = null, soloAcciones = false, avisoPendiente = null, t }) {
+    // [P1-PLAN-LOTE-1198 · 2026-11-28] Con un aviso del coach esperando («¿Qué tal unos sándwiches para cenar?» o
+    // «¿Ya cenaste?»), los atajos CONTESTAN a ese aviso, también en una conversación larga: anotarlo sin escribir el
+    // verbo, otra idea, o —de madrugada— algo ligero para dormir. El informe médico no pinta nada aquí. Cuando la
+    // comida se registra o se contesta, `avisoPendiente` vuelve a null y vuelven los de siempre.
+    const RESPUESTAS = {
+        desayuno: [t('Ya desayuné'), t('Dame otra opción de desayuno'), 'Desayuné '],
+        almuerzo: [t('Ya almorcé'), t('Dame otra opción de almuerzo'), 'Almorcé '],
+        merienda: [t('Ya merendé'), t('Dame otra opción de merienda'), 'Merendé '],
+        cena: [t('Ya cené'), t('Dame otra opción de cena'), 'Cené '],
+    };
+    if (avisoPendiente && RESPUESTAS[avisoPendiente]) {
+        const [ya, otra, prefijo] = RESPUESTAS[avisoPendiente];
+        const deMadrugada = hora < 4 || hora >= 23;
+        const lista = [
+            // escribe el verbo por ti (no gasta un mensaje): solo falta decir qué fue
+            { id: 'ya-comi', tipo: 'accion', accion: 'rellenar', relleno: t(prefijo), texto: ya },
+            { id: 'escanear', tipo: 'accion', accion: 'escanear', texto: t('Escanear mi plato') },
+            deMadrugada && avisoPendiente === 'cena'
+                ? { id: 'ligero-dormir', tipo: 'mensaje', mensaje: t('Tengo hambre y ya es tarde: ¿algo ligero para dormir?'), texto: t('Tengo hambre y ya es tarde: ¿algo ligero para dormir?'), corto: t('Algo ligero para dormir') }
+                : { id: 'otra-opcion', tipo: 'mensaje', mensaje: otra, texto: otra, corto: t('Otra opción') },
+        ];
+        return lista.slice(0, MAX);
+    }
     const acciones = [
         { id: 'escanear', tipo: 'accion', accion: 'escanear', texto: t('Escanear mi plato') },
         // [P1-PLAN-LOTE-1074 · 2026-11-17] El dueño: «quita el botón de anotar comida, lo veo innecesario (se anota

@@ -12,7 +12,7 @@ import PropTypes from 'prop-types';
 import { Moon, Sun, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { estadoDelDiaActivo, suscribirDiaActivo } from '../../utils/diaBiologico';
-import { pedirDiaActivo, elegirDiaActivo } from '../../utils/diaActivo';
+import { pedirDiaActivo, elegirDiaActivo, marcarUso } from '../../utils/diaActivo';
 import { formatDate, useT } from '../../i18n';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../../utils/safeLocalStorage';
 import styles from './DiaActivo.module.css';
@@ -24,7 +24,13 @@ export function SincronizarDiaActivo({ activo }) {
         let vivo = true;
         const pedir = () => { if (vivo) pedirDiaActivo(); };
         pedir();
-        const alVolver = () => { if (document.visibilityState === 'visible') pedir(); };
+        // [P1-PLAN-LOTE-1197] abrir la app y cualquier gesto humano cuentan como «despierto» (sin `scroll`: el chat se
+        // desplaza solo mientras el coach escribe; la rueda y el dedo ya son gestos)
+        const usar = () => { marcarUso(); };
+        usar();
+        const GESTOS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
+        GESTOS.forEach((tipo) => window.addEventListener(tipo, usar, { passive: true, capture: true }));
+        const alVolver = () => { if (document.visibilityState === 'visible') { usar(); pedir(); } };
         const trasActividad = (e) => { if (e?.detail?.source !== 'dia-activo') pedir(); };
         // cada 10 min con la app abierta: cruza las 4:00 (o el final del día extendido) sin tener que salir y volver
         const reloj = setInterval(() => { if (document.visibilityState === 'visible') pedir(); }, 10 * 60 * 1000);
@@ -34,6 +40,7 @@ export function SincronizarDiaActivo({ activo }) {
         return () => {
             vivo = false;
             clearInterval(reloj);
+            GESTOS.forEach((tipo) => window.removeEventListener(tipo, usar, { capture: true }));
             document.removeEventListener('visibilitychange', alVolver);
             window.removeEventListener('mealfit:chat-turn-done', trasActividad);
             window.removeEventListener('mealfit:diary-changed', trasActividad);

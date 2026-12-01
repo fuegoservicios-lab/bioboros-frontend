@@ -32,8 +32,14 @@ describe('[P1-IOS-UPGRADE-SAFE-AREA] cabecera y pie de Upgrade respetan el notch
         expect(r).toMatch(/min-width:\s*0/);
     });
 
-    it('en móvil muestra un carrusel horizontal con snap para los 3 planes de pago', () => {
-        expect(css).toMatch(/scroll-snap-type:\s*x\s+mandatory/);
-        expect(css).toMatch(/\.planCardFree\s*\{\s*display:\s*none;/);
+    // [P1-PLAN-LOTE-1186] El carrusel escondía dos planes a los lados: en el teléfono es una lista que se elige
+    // tocando, con la barra del botón pegada abajo y el fondo seguro (home indicator) dentro de esa barra.
+    it('en móvil, lista de planes y barra fija que reserva el fondo seguro', () => {
+        expect(css).not.toMatch(/scroll-snap-type/);
+        const barra = rule('    .barraElegir');
+        expect(barra).toMatch(/position:\s*sticky/);
+        expect(barra).toMatch(/bottom:\s*0/);
+        expect(barra).toMatch(/env\(safe-area-inset-bottom/);
+        expect(css).toMatch(/\.planCardSelected \.planFeatures\s*\{\s*display:\s*flex;/);
     });
 });

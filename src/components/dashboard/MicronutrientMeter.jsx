@@ -4,6 +4,8 @@ import { formatPercent, useT, useTn } from '../../i18n';
 import styles from './MicronutrientMeter.module.css';
 // [P1-PLAN-LOTE-225] Nombres, notas, dosis y avisos que compone el backend en español, traducidos al pintar.
 import { etiquetaMicro, notaMicro, textoSuplemento, alimentosSuplemento, avisoMicro } from '../../utils/microsCopy';
+import MicrosList from './MicrosList';
+import { recordarPanel, recordarCondiciones } from './microsShared';
 
 /* [P1-MICRO-FOCO-PANEL · 2026-06-26] Rediseño "Foco" del panel de micronutrientes.
    Reemplaza al medidor plano (muro de barras idénticas) por una vista con JERARQUÍA:
@@ -197,6 +199,15 @@ export default function MicronutrientMeter({ report, advice, onAsk }) {
     const [menuOpen, setMenuOpen] = useState(true);
     const panel = report?.panel;
     const adviceItems = advice?.items || [];
+    // [P1-PLAN-LOTE-1207 · F3] panel ampliado del plan (`report.extended`): se recuerda para que MicrosList pinte sus filas
+    const ampliado = useMemo(() => {
+        const ext = report?.extended;
+        // [P1-PLAN-LOTE-1209 · F4] el panel por condición del plan (ordena; no cambia el panel clínico de arriba)
+        if (Array.isArray(report?.condition_panel)) recordarCondiciones(report.condition_panel);
+        if (!ext || !Array.isArray(ext.panel) || !ext.panel.length || !ext.values) return null;
+        recordarPanel(ext.panel);
+        return ext;
+    }, [report?.extended, report?.condition_panel]);
 
     const { attention, reached, limits, nReached, nAtt, nLimitsOk } = useMemo(() => {
         const att = [];
@@ -422,6 +433,16 @@ export default function MicronutrientMeter({ report, advice, onAsk }) {
                             {/* [P1-SUPPLEMENT-DISCLAIMER-UI · 2026-06-26] disclaimer médico global cuando se muestran dosis */}
                             {advice?.disclaimer && adviceItems.length > 0 && (
                                 <p className={styles.disclaimer}>{avisoMicro(advice.disclaimer, t)}</p>
+                            )}
+                            {/* [P1-PLAN-LOTE-1207 · F3] El resto del panel (fósforo, cobre, vitaminas B, grasas…), del
+                                registro `nutrient` del servidor: solo se muestra, no cambia lo de arriba. */}
+                            {ampliado && (
+                                <div className={styles.ampliado}>
+                                    <p className={styles.ampliadoTitulo}>{t('Todos los nutrientes del plan')}</p>
+                                    <p className={styles.ampliadoNota}>{t('Media diaria estimada con los ingredientes del plan.')}</p>
+                                    <MicrosList micros={ampliado.values} coverage={{ con_datos: 1, total: 1, by_nutrient: ampliado.coverage || {}, derivados: report?.derivados || null }}
+                                        metas={ampliado.targets || null} compact showNotes={false} soloAmpliados plan />
+                                </div>
                             )}
                         </div>
                     </motion.div>

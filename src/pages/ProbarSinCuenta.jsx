@@ -16,13 +16,15 @@ import { useEffect, useRef } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAssessment } from '../context/AssessmentContext';
 import { logoutFirstPartySession } from '../utils/firstPartySession';
+import { MODO_INVITADO_ABIERTO } from '../config/invitado';
 
 const ProbarSinCuenta = () => {
     const { session, isGuest, planData, loadingAuth, activateGuestMode } = useAssessment();
     const navigate = useNavigate();
     const arrancado = useRef(false);
 
-    const esNuevo = !loadingAuth && !session && !isGuest;
+    // [P1-PLAN-LOTE-1195] con la puerta del invitado cerrada, `/probar` no activa nada: lleva al login
+    const esNuevo = MODO_INVITADO_ABIERTO && !loadingAuth && !session && !isGuest;
 
     useEffect(() => {
         if (!esNuevo || arrancado.current) return;
@@ -37,6 +39,7 @@ const ProbarSinCuenta = () => {
     }, [esNuevo, activateGuestMode, navigate]);
 
     if (loadingAuth) return <div className="page-loader" />;
+    if (!MODO_INVITADO_ABIERTO && !session && !isGuest) return <Navigate to="/login" replace />;
     if (session) return <Navigate to="/" replace />;
     if (isGuest) return <Navigate to={planData ? '/dashboard' : '/assessment'} replace />;
     return <div className="page-loader" />;

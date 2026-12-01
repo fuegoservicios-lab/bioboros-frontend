@@ -126,6 +126,7 @@ const MIC_CLIC_FANTASMA_MS = 700;
 import { useChatAttachments } from '../hooks/useChatAttachments';
 import { precargarImagenesDelChat } from '../hooks/useChatImageSrc';
 import { useStableCallback } from '../hooks/useStableCallback';
+import { useCierreSolo } from '../hooks/useCierreSolo';   // [P1-PLAN-LOTE-1193] el historial se cierra solo
 import { CHAT_IMAGE_MAX_COUNT, mapWithConcurrency, precalentarWorkerDeImagen, workerDeImagenDisponible } from '../utils/chatImageProcessing';
 import { vistaPreviaDelAdjunto, esIOS } from '../utils/vistaPreviaDelAdjunto';
 import { dudasDeLasFotos, etiquetasFotosDesde, indicesFotosDeDudas, mensajeDeRespuestas } from '../utils/dudasDeLaFoto';
@@ -177,11 +178,11 @@ import CoachQuotaMeter from '../components/agent/CoachQuotaMeter';
 import { atajosDelChat, metasEnNumeros } from '../utils/atajosDelChat';
 import HojaInformeMedico from '../components/informe/HojaInformeMedico';   // [P1-PLAN-LOTE-1074] atajo del chat
 import { useResumenDeHoy, leerResumenDeHoy } from '../hooks/useResumenDeHoy';
-import { saludoDelCoach, franjaDeLaHora, momentoDelDia, actualizarMensajePredeterminado, soloAvisoProactivoVencido } from '../utils/saludoDelCoach';
+import { saludoDelCoach, franjaDeLaHora, momentoDelDia, actualizarMensajePredeterminado, soloAvisoProactivoVencido, avisoPendiente } from '../utils/saludoDelCoach';
 import { extraerPerfilAlimentario } from '../utils/filtroAlimentosSaludo';
-import { nativeHidesCommerce } from '../config/platform';
+import { canShowUpgrade } from '../config/platform';   // [P1-PLAN-LOTE-1189] vende donde se puede comprar (web y iOS con compras de Apple)
 
-import { codigoDeTope, mensajeDeTope } from '../utils/topes';   // [P1-PLAN-LOTE-1116]
+import { avisarTope, codigoDeTope, mensajeDeTope } from '../utils/topes';   // [P1-PLAN-LOTE-1116 · 1189 hoja del tope]
 // [P3-I18N-MARCA-HORNEADA-EN-26-CLAVES] la marca entra como variable, no horneada en la clave.
 const _captureAgentPageException = (err, tags) => {
     try {
@@ -308,7 +309,9 @@ const _agentErrorCopy = () => ({
         // bastaba con que un proxy se comiera las cabeceras para que la app nativa invitara a
         // comprar fuera, que es lo que `nativeHidesCommerce()` existe para impedir (Apple 3.1.1).
         // Las DOS cadenas siguen vivas, así que ninguna traducción queda huérfana.
-        text: nativeHidesCommerce()
+        // [P1-PLAN-LOTE-1189] La invitación a mejorar va donde se PUEDE comprar (`canShowUpgrade`): la web y el iPhone con
+        // compras de Apple. Un binario sin compras nativas sigue sin ella (Apple 3.1.1).
+        text: !canShowUpgrade()
             ? t('Llegaste al límite mensual de mensajes con el coach.')
             : t('Llegaste al límite mensual de tu plan. Actualiza para seguir conversando.'),
         retryable: false,
@@ -4303,6 +4306,16 @@ const AgentPage = () => {
     // teléfono la papelera vive a 1 cm del título en cada fila. Ahora el toque abre una hoja de
     // confirmación con el título del chat; solo «Eliminar» ejecuta el DELETE.
     const [chatToDelete, setChatToDelete] = useState(null);
+    // [P1-PLAN-LOTE-1193 · 2026-11-28] El historial no se queda abierto: 10 s SIN usarlo y se cierra (el dueño: «no
+    // quiero que el historial esté abierto más de 15 segundos»). Con la confirmación de borrar abierta, espera. En PC,
+    // Escape también lo cierra y la raíz avisa a la barra lateral para que gire y le deje su hueco.
+    useCierreSolo({ abierto: showSidebar, ref: sidebarRef, cerrar: () => setShowSidebar(false), pausa: Boolean(chatToDelete), conEscape: !isMobile });
+    useEffect(() => {
+        const raiz = document.documentElement;
+        if (!isMobile && showSidebar) raiz.dataset.historialCoach = 'abierto';
+        else delete raiz.dataset.historialCoach;
+        return () => { delete raiz.dataset.historialCoach; };
+    }, [isMobile, showSidebar]);
     const handleDeleteChat = (sessionIdToDelete, e, title = '') => {
         if (e) e.stopPropagation();
         setChatToDelete({ id: sessionIdToDelete, title: title || '' });
@@ -4637,9 +4650,7 @@ const AgentPage = () => {
         clearSelectedFile();
         attachmentUploadCacheRef.current.clear();
         fetchChatSessions();
-        if (window.innerWidth <= 768) {
-            setShowSidebar(false);
-        }
+        setShowSidebar(false);   // [P1-PLAN-LOTE-1193] también en PC: el historial vuelve a su sitio
     };
 
     // [P1-PLAN-LOTE-226 · 2026-09-25] Desde un chat de otro día, de vuelta al de hoy: el que el servidor ya tiene de
@@ -4667,7 +4678,7 @@ const AgentPage = () => {
             setMessages([{ role: 'model', content: generateIntelligentWelcome(userProfile, formData, planData), isWelcome: true, welcomeAt: Date.now() }]);
             fetchChatSessions();
         }
-        if (window.innerWidth <= 768) setShowSidebar(false);
+        setShowSidebar(false);   // [P1-PLAN-LOTE-1193]
     };
 
     const handleSend = async (overrideInput = null, options = {}) => {
@@ -5809,13 +5820,15 @@ const AgentPage = () => {
                     let _quotaMessage;
                     if (response.status === 402 && mensajeDeTope(codigoDeTope(response), t)) {
                         _quotaMessage = mensajeDeTope(codigoDeTope(response), t);   // [P1-PLAN-LOTE-1116] tope del día o del gasto del mes
+                        avisarTope({ codigo: codigoDeTope(response) });             // [P1-PLAN-LOTE-1189] la hoja con «Ver planes»
                     } else if (response.status === 402) {
                         const _limit = response.headers.get('X-Coach-Quota-Limit');
                         const _resets = response.headers.get('X-Coach-Quota-Resets-At');
+                        avisarTope({ codigo: 'coach_mes', renueva: _resets });       // [P1-PLAN-LOTE-1189]
                         const _fecha = _resets ? formatDate(_resets, { day: 'numeric', month: 'long', timeZone: 'UTC' }) : '';
                         if (_limit && _fecha) {
                             _quotaMessage = t('Llegaste a tus {limit} mensajes del coach de este mes. Se renueva el {fecha}.', { limit: _limit, fecha: _fecha })
-                                + (nativeHidesCommerce() ? '' : ' ' + t('Mejora tu plan para seguir conversando.'));
+                                + (canShowUpgrade() ? ' ' + t('Mejora tu plan para seguir conversando.') : '');
                             setCoachQuota((q) => ({ ...(q || {}), limit: Number(_limit), used: Number(_limit), remaining: 0, resets_at: _resets }));
                         }
                     }
@@ -6968,8 +6981,6 @@ const AgentPage = () => {
     const _soloDelCoach = messages.length > 0 && messages.every((m) => m?.role === 'model' && !m._isErrorBubble
         && !m.isStreaming && !m.isIncomplete && !m.isImage);
     const enPortada = !isLoadingHistory && !chatDeOtroDia && !isTurnActive && _soloDelCoach && !_dudasDeEsteChat;
-    const atajosVisibles = isMobile && messages.length > 0 && !isTurnActive
-        && !isLoadingHistory && !input.trim() && !_dudasDeEsteChat && !enPortada;
     // [P1-PLAN-LOTE-763 · 2026-09-28] El dueño: «la pregunta que te hace la IA cuando escaneas una comida […] que se vea
     // donde está el teclado, y el teclado se debe cerrar cuando está la pregunta obligatoria». En el teléfono la tarjeta
     // salía ENCIMA de la caja de escribir y, con el teclado arriba, quedaba apretada entre los dos. Ahora la pregunta que
@@ -7017,6 +7028,15 @@ const AgentPage = () => {
             hayFotoPendiente: Boolean(fotoPendienteRef.current),
         }));
     }, [welcomeClockKey, userProfile, formData, planData, resumenHoy, currentSessionId, chatDeOtroDia]);
+    // [P1-PLAN-LOTE-1198] la comida del aviso del coach que sigue esperando (o null): los atajos le contestan
+    const comidaDelAviso = useMemo(() => {
+        void welcomeClockKey;
+        return chatDeOtroDia ? null : avisoPendiente(messages, new Date(), resumenHoy?.comidas);
+    }, [messages, resumenHoy, welcomeClockKey, chatDeOtroDia]);
+    // [P2-CHAT-CHIPS-MOBILE-ONLY] en el teléfono siempre; [1198] en PC SOLO mientras un aviso espera respuesta (ahí sí
+    // ahorran: contestar al coach con un toque)
+    const atajosVisibles = (isMobile || Boolean(comidaDelAviso)) && messages.length > 0 && !isTurnActive
+        && !isLoadingHistory && !input.trim() && !_dudasDeEsteChat && !enPortada;
     const atajos = useMemo(() => {
         void localeActivo; void catalogVersion; void welcomeClockKey;
         return atajosDelChat({
@@ -7026,9 +7046,10 @@ const AgentPage = () => {
             totales: resumenHoy.totales,
             comidas: resumenHoy.comidas,
             soloAcciones: messages.length > 4,   // [P1-PLAN-LOTE-691]
+            avisoPendiente: comidaDelAviso,      // [P1-PLAN-LOTE-1198]
             t,
         });
-    }, [enModoContador, planData, resumenHoy, messages.length, t, localeActivo, catalogVersion, welcomeClockKey]);
+    }, [enModoContador, planData, resumenHoy, messages.length, t, localeActivo, catalogVersion, welcomeClockKey, comidaDelAviso]);
     // [P1-COACH-PORTADA] tu día en la portada y lo que hace cada tarjeta (lo mismo que su píldora en el teléfono)
     const metasDelDia = metasEnNumeros(!enModoContador && planData?.calories ? planData : resumenHoy.metas);
     // [P1-PLAN-LOTE-1174] el titular de la portada: el saludo del hilo o, si el hilo solo tiene avisos, uno nuevo
@@ -7043,6 +7064,18 @@ const AgentPage = () => {
         if (a.tipo === 'accion') {
             if (a.accion === 'escanear') void openAttachmentPicker();
             else if (a.accion === 'informe') { chatInputRef.current?.blur(); setInformeAbierto(true); }
+            else if (a.accion === 'rellenar' && a.relleno) {
+                // [P1-PLAN-LOTE-1198] «Ya cené»: el verbo escrito y el cursor al final; tú dices qué fue y envías
+                setInput(a.relleno);
+                setTimeout(() => {
+                    try {
+                        const el = chatInputRef.current;
+                        if (!el) return;
+                        el.focus();
+                        el.setSelectionRange(a.relleno.length, a.relleno.length);
+                    } catch { /* noop */ }
+                }, 60);
+            }
             return;
         }
         handleSend(a.mensaje);
@@ -7307,13 +7340,14 @@ const AgentPage = () => {
                             className="chat-header-btn"
                             onClick={() => setShowSidebar(!showSidebar)}
                             style={{
-                                background: 'transparent',
+                                // [P1-PLAN-LOTE-1196] UN botón abre y cierra el historial: abierto, se ilumina
+                                background: showSidebar ? 'color-mix(in srgb, var(--primary) 18%, transparent)' : 'transparent',
                                 border: 'none',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                color: 'var(--text-main)',
+                                color: showSidebar ? 'var(--primary-light, var(--primary))' : 'var(--text-main)',
                                 // [P1-CHAT-TOUCH-TARGETS · 2026-08-10] 24px de icono +
                                 // 2×6,4 de relleno daban 36,8px: por debajo de los 44 de
                                 // Apple y de los 44 que este mismo repo se impuso por
@@ -7326,7 +7360,7 @@ const AgentPage = () => {
                                 marginLeft: '-0.625rem'
                             }}
                             data-hover="icono"
-                            aria-label={t('Ver historial de chats')}
+                            aria-label={showSidebar ? t('Cerrar historial de chats') : t('Ver historial de chats')}
                             aria-controls="agent-history-drawer"
                             aria-expanded={showSidebar}
                         >

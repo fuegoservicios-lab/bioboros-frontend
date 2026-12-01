@@ -263,6 +263,17 @@ const PuntosDeHoy = ({
                         }
                     }
 
+                    // [P1-PLAN-LOTE-1200] Carbos y grasas se cumplen en un RANGO, no al llegar al 100 %: con el ✓ se dice el
+                    // criterio y el %, o «Carbohidratos ✓» junto a «Faltan 55 g para la meta» parecía un error.
+                    let criterioHecho = '';
+                    if (hecho && k === 'carbos' && carbsHoy > 0 && targetCarb > 0) {
+                        progresoTxt = `${Math.round((carbsHoy / targetCarb) * 100)}%`;
+                        criterioHecho = t('en rango');
+                    } else if (hecho && k === 'grasas' && fatsHoy > 0 && targetFat > 0) {
+                        progresoTxt = `${Math.round((fatsHoy / targetFat) * 100)}%`;
+                        criterioHecho = t('sin pasarte');
+                    }
+
                     const clase = [styles.logro];
                     if (hecho) clase.push(styles.logroHecho);
                     else if (pasado) clase.push(styles.logroCerrado);
@@ -272,7 +283,7 @@ const PuntosDeHoy = ({
                     else clase.push(styles.logroTarjeta);
 
                     let aria;
-                    if (hecho) aria = `${nombres[k]}: ${t('conseguido')}`;
+                    if (hecho) aria = `${nombres[k]}: ${t('conseguido')}${criterioHecho ? ` (${criterioHecho}, ${progresoTxt})` : ''}`;
                     else if (soloRacha) aria = `${nombres[k]}: ${t('mantiene tu racha')}`;
                     else if (pasadoCarbo) aria = `${nombres[k]}: ${t('te pasaste de carbos hoy (pausa tu multiplicador)')}`;
                     else if (pasadoGrasa) aria = `${nombres[k]}: ${t('te pasaste de grasas hoy (pausa tu multiplicador)')}`;
@@ -325,6 +336,9 @@ const PuntosDeHoy = ({
                                         {progresoTxt && <span className={styles.logroPct}>{progresoTxt}</span>}
                                     </span>
                                     <span className={styles.logroNombre} aria-hidden="true">{nombres[k]}</span>
+                                    {criterioHecho && (
+                                        <span className={styles.logroSub} aria-hidden="true">{criterioHecho}</span>
+                                    )}
                                     {parcialKcal && (
                                         <span className={styles.logroSub} aria-hidden="true">{t('cerca +{n}', { n: formatNumber(ptsCaloriasYa) })}</span>
                                     )}

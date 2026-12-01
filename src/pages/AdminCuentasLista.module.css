@@ -263,6 +263,13 @@
 .chip[data-tono="pendiente"] { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-border); }
 .chip[data-tono="admin"] { color: var(--text-muted); }
 
+/* [P1-PLAN-LOTE-1190 · 2026-11-27] el dispositivo: icono + nombre, el resto de plataformas en la nota */
+.celdaDispositivo { white-space: nowrap; }
+.dispositivo { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; color: var(--text-main); }
+.dispositivo svg { flex-shrink: 0; color: var(--text-muted); }
+.dispositivo[data-plataforma="ios"] svg { color: var(--primary); }
+.dispositivo[data-plataforma="android"] svg { color: var(--success-text, var(--success)); }
+
 .paginas { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.6rem 1rem; font-size: 0.86rem; color: var(--text-muted); }
 
 /* Extras del diálogo con motivo (AdminDialogoMotivo) */

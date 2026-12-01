@@ -30,7 +30,7 @@ describe('General macro references, separate from personal goals', () => {
         expect(macroReferences({}, profile)).toEqual({});
         expect(macroReferences({ ...plan, macros: { fats: 140 } }, profile)).toEqual({});
     });
-    it.each([82, 113, 250, 0])('shows the remaining distance, accurate geometry and real percentage at %i g fat', async fats => {
+    it.each([82, 100, 113, 250, 0])('shows the remaining distance, accurate geometry and real percentage at %i g fat', async fats => {
         fetchWithAuth.mockResolvedValue({ json: async () => ({ totals: { calories: 2850, protein: 130, carbs: 397, fats } }) });
         render(<TrackingProgress userId="references" planData={plan} referenceProfile={profile} />);
         await screen.findByText('0 comidas registradas');
@@ -44,9 +44,11 @@ describe('General macro references, separate from personal goals', () => {
         expect(track.getAttribute('aria-valuetext')).toContain(`${Math.round(fats / 81 * 100)}%`);
         // [P1-MACRO-BARS-SEMAFORO] bajo la meta el texto mira a la meta; pasada la meta, al límite.
         const limit = 2900 * .35 / 9;
-        expect(track.getAttribute('aria-valuetext')).toContain(fats > limit ? 'sobre el límite' : fats >= 81 ? 'del límite' : 'para la meta');
-        expect(track.firstElementChild.dataset.state).toBe(fats > limit ? 'over' : fats >= 81 * .9 ? 'done' : 'progress');
-        expect(track.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
+        // [P1-PLAN-LOTE-1200] entre el 115 % (tope del bono del juego) y el límite: ámbar «sin bono»
+        const tope = fats > 81 * 1.15 && fats <= limit;
+        expect(track.getAttribute('aria-valuetext')).toContain(fats > limit ? 'sobre el límite' : tope ? 'sin bono del juego' : fats >= 81 ? 'del límite' : 'para la meta');
+        expect(track.firstElementChild.dataset.state).toBe(fats > limit ? 'over' : tope ? 'tope' : fats >= 81 * .9 ? 'done' : 'progress');
+        expect(track.querySelectorAll('[aria-hidden="true"]')).toHaveLength(3);   // meta, límite y tope del bono
         expect(within(row).queryByText(/peligro|seguro|límite de salud/i)).not.toBeInTheDocument();
     });
     it('shows the personal goal distance without a reference when the profile is unknown', async () => {

@@ -1,5 +1,8 @@
-/* ClasificatoriaPage — editorial, aireada. Solo tokens de index.css, escala tipográfica exacta, tabular-nums,
-   sin movimiento al pasar el ratón y encogido a 0,97 al pulsar. */
+/* ClasificatoriaPage — solo tokens de index.css, escala tipográfica exacta, tabular-nums, sin movimiento al pasar el
+   ratón y encogido a 0,97 al pulsar.
+   [P1-PLAN-LOTE-1214 · 2026-11-28] Rediseño «se entiende a la primera»: arriba TU posición (puesto, puntos, cuánto
+   te falta y qué te juegas); fuera «Arena abierta», «15 activos», la tarjeta de premios repetida y la cabecera de
+   tabla de PC; las insignias pasan de 13 tarjetas a «ganadas» + «las 3 más cerca». */
 
 .pagina {
     width: 100%;
@@ -8,7 +11,7 @@
     padding: 0.5rem 1rem 6rem;
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.25rem;
     /* [P1-CLASIFICATORIA-PC · 2026-11-27] la composición de PC la decide el ancho REAL de la página, no la ventana */
     container: clasif / inline-size;
 }
@@ -20,64 +23,103 @@
     }
 }
 
-.cabeceraTexto {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-    min-width: 0;
-}
-
-/* El cuerpo: una columna en el móvil (orden del DOM) y una rejilla con columna lateral en PC */
-.cuerpo {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    min-width: 0;
-}
-
-/* ── Cabecera abierta ─────────────────────────────────────────── */
+/* ── Cabecera ─────────────────────────────────────────────────── */
 .cabecera {
     display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-}
-
-.cabeceraTop {
-    display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
 }
 
-.titulo {
-    margin: 0;
-    font-family: var(--font-heading);
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: var(--text-main);
-    line-height: 1.2;
+.cabeceraTexto {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    min-width: 0;
 }
 
-.meta {
+/* [P1-PLAN-LOTE-1215 → 1218] El título no se ve en NINGÚN tamaño: en PC ya lo dice la barra lateral
+   («Clasificatoria») y en el móvil la barra de abajo («Liga»). Se queda para el lector de pantalla. */
+.titulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.cabecera {
+    align-items: center;
+}
+
+/* La cuenta atrás de la semana [P1-PLAN-LOTE-1216]: icono en círculo + etiqueta pequeña + la cifra grande. La
+   píldora de 1214 sola en la cabecera de PC parecía un aviso suelto; así se lee como el dato que es. Ámbar con
+   menos de un día para el cierre. */
+.cierre {
     margin: 0;
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    font-size: 0.8125rem;
+    gap: 0.625rem;
+}
+
+.cierreIcono {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    color: var(--primary);
+}
+
+.cierreTexto {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+}
+
+.cierreEtiqueta {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
     color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.puntoVivo {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--success);
-    box-shadow: 0 0 0 3px var(--success-bg);
-    flex-shrink: 0;
+.cierreValor {
+    font-family: var(--font-heading);
+    font-size: 1.125rem;
+    line-height: 1.1;
+    font-weight: 800;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.cierreUrgente .cierreIcono {
+    background: var(--warning-bg);
+    color: var(--warning);
+}
+
+.cierreUrgente .cierreValor {
+    color: var(--warning-text);
+}
+
+.cierreCargando {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
 }
 
 .accionesCabecera {
@@ -87,11 +129,17 @@
     flex-shrink: 0;
 }
 
-/* ── Controles: una sola línea, sin saltos ────────────────────── */
+/* ── Controles: pestañas + ámbito + qué mide la pestaña ───────── */
+.barra {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
 .controles {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.625rem;
 }
 
 .segmentado {
@@ -136,25 +184,18 @@
     box-shadow: var(--shadow-sm);
 }
 
-.controlesPie {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
 .ambito {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.375rem;
 }
 
 .ambitoBtn {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    min-height: 34px;
-    padding: 0 0.75rem;
+    min-height: 36px;
+    padding: 0 0.875rem;
     border: 1px solid var(--border);
     background: transparent;
     color: var(--text-muted);
@@ -181,9 +222,245 @@
     color: rgb(255, 255, 255);
 }
 
-.activos {
+.explica {
+    margin: 0;
     font-size: 0.8125rem;
+    line-height: 1.4;
     color: var(--text-muted);
+}
+
+/* ── Cuerpo: una columna en el móvil, dos en PC ───────────────── */
+.cuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
+}
+
+/* En el móvil las columnas no existen: sus hijos son hijos de .cuerpo y `order` decide (tú → podio → tabla → …) */
+.colPrincipal,
+.colLateral {
+    display: contents;
+}
+
+.areaTu { order: 1; }
+.areaEscenario { order: 2; }
+.areaTabla { order: 3; }
+.areaMisiones { order: 4; }
+.areaInsignias { order: 5; }
+
+/* ── Tu posición: lo primero que se lee ───────────────────────── */
+.tu {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    padding: 1rem 1.125rem 0.25rem;
+    border-radius: var(--radius-xl);
+    background: color-mix(in srgb, var(--primary) 9%, var(--bg-card));
+    border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
+}
+
+.tuCabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: -0.375rem -0.5rem -0.375rem 0;
+}
+
+.tuEtiqueta {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.tuFila {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.tuPuesto {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.375rem;
+}
+
+.tuPos {
+    font-family: var(--font-heading);
+    font-size: 2.25rem;
+    line-height: 1;
+    font-weight: 800;
+    color: var(--primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.tuDe {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.tuValorCaja {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.125rem;
+    min-width: 0;
+}
+
+.tuValor {
+    font-family: var(--font-heading);
+    font-size: 1.5rem;
+    line-height: 1.1;
+    font-weight: 800;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.tuLeyenda {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.tuRival {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.tuNota {
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--text-main);
+}
+
+.tuProg,
+.misionProg {
+    width: 100%;
+    height: 8px;
+    appearance: none;
+    border: 0;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+}
+
+.misionProg {
+    height: 6px;
+}
+
+.tuProg::-webkit-progress-bar,
+.misionProg::-webkit-progress-bar {
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+    border-radius: var(--radius-full);
+}
+
+.tuProg::-webkit-progress-value,
+.misionProg::-webkit-progress-value {
+    background: var(--primary);
+    border-radius: var(--radius-full);
+}
+
+.tuProg::-moz-progress-bar,
+.misionProg::-moz-progress-bar {
+    background: var(--primary);
+    border-radius: var(--radius-full);
+}
+
+.tuPremio {
+    margin: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-md);
+    background: var(--warning-bg);
+    color: var(--warning-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.tuPremio svg {
+    flex-shrink: 0;
+    margin-top: 0.125rem;
+}
+
+/* «¿Cómo sumo puntos?»: las reglas del juego, plegadas */
+.comoSumar {
+    border-top: 1px solid color-mix(in srgb, var(--text-muted) 18%, transparent);
+    width: 100%;
+    text-align: left;
+}
+
+.comoSumar summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    list-style: none;
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.comoSumar summary::-webkit-details-marker {
+    display: none;
+}
+
+.comoSumar summary:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+    border-radius: var(--radius-sm);
+}
+
+.comoFlecha {
+    margin-left: auto;
+    transition: transform 180ms ease;
+}
+
+.comoSumar[open] .comoFlecha {
+    transform: rotate(180deg);
+}
+
+.comoIntro {
+    margin: 0 0 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+.comoLista {
+    list-style: none;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    display: grid;
+    gap: 0.375rem;
+}
+
+.comoLista li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--text-main);
+}
+
+.comoLista strong {
+    font-weight: 700;
+    color: var(--success-text);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -205,6 +482,26 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: end;
     gap: 0.5rem;
+}
+
+.escenarioNota {
+    margin: 0 -0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-card);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.escenarioNota svg {
+    flex-shrink: 0;
+    color: var(--warning);
 }
 
 .puesto {
@@ -333,12 +630,12 @@
 }
 
 .puestoPlata .pedestal {
-    min-height: 76px;
+    min-height: 80px;
     border-top-color: rgb(148, 163, 184);
 }
 
 .puestoBronce .pedestal {
-    min-height: 60px;
+    min-height: 64px;
     border-top-color: rgb(184, 115, 51);
 }
 
@@ -426,196 +723,17 @@
     flex-shrink: 0;
 }
 
-/* ── Tu resumen ───────────────────────────────────────────────── */
-.resumen {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 1rem;
-    border-radius: var(--radius-lg);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    box-shadow: inset 3px 0 0 var(--primary);
-}
-
-.resumenEtiqueta {
+.etiquetaTu {
+    padding: 0.0625rem 0.4375rem;
+    border-radius: var(--radius-full);
+    background: var(--primary-fill);
+    color: rgb(255, 255, 255);
     font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-}
-
-.resumenFila {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-    min-width: 0;
-}
-
-.resumenRival {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-}
-
-.resumenNota {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    line-height: 1.35;
-}
-
-.resumenProg {
-    width: 100%;
-    height: 6px;
-    appearance: none;
-    border: 0;
-    border-radius: var(--radius-full);
-    overflow: hidden;
-    background: var(--surface-sunken);
-}
-
-.resumenProg::-webkit-progress-bar {
-    background: var(--surface-sunken);
-    border-radius: var(--radius-full);
-}
-
-.resumenProg::-webkit-progress-value {
-    background: var(--primary);
-    border-radius: var(--radius-full);
-}
-
-.resumenProg::-moz-progress-bar {
-    background: var(--primary);
-    border-radius: var(--radius-full);
-}
-
-/* Premios de la semana: solo en PC (en el móvil lo dice el subtítulo de la tabla) */
-.premios {
-    display: none;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 1rem;
-    border-radius: var(--radius-lg);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-}
-
-.premiosTitulo {
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-family: var(--font-heading);
-    font-size: 0.9375rem;
-    font-weight: 700;
-    color: var(--text-main);
-}
-
-.premiosLista {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.premioFila {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    font-size: 0.875rem;
-    color: var(--text-main);
-}
-
-.premioPuesto {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-heading);
-    font-size: 0.75rem;
-    font-weight: 800;
-    color: rgb(15, 23, 42);
     flex-shrink: 0;
 }
 
-.premioOro .premioPuesto {
-    background: rgb(245, 158, 11);
-}
-
-.premioPlata .premioPuesto {
-    background: rgb(148, 163, 184);
-}
-
-.premioBronce .premioPuesto {
-    background: rgb(184, 115, 51);
-    color: rgb(255, 255, 255);
-}
-
-.premioNombre {
-    flex: 1;
-    min-width: 0;
-}
-
-.premioBono {
-    font-weight: 700;
-    color: var(--success-text);
-    font-variant-numeric: tabular-nums;
-}
-
-.premiosNota {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    line-height: 1.4;
-}
-
-.resumenPos {
-    font-family: var(--font-heading);
-    font-size: 1.25rem;
-    font-weight: 800;
-    color: var(--primary);
-    font-variant-numeric: tabular-nums;
-    min-width: 2.25rem;
-}
-
-.resumenTexto {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-width: 0;
-    flex: 1;
-}
-
-.resumenTexto strong {
-    font-size: 0.9375rem;
-    color: var(--text-main);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.resumenTexto span {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    line-height: 1.3;
-    white-space: normal;
-}
-
-.resumenValor {
-    font-family: var(--font-heading);
-    font-size: 1.125rem;
-    font-weight: 800;
-    color: var(--text-main);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-/* ── Bloques y lista inset ────────────────────────────────────── */
+/* ── Bloques y lista ──────────────────────────────────────────── */
 .bloque {
     display: flex;
     flex-direction: column;
@@ -645,21 +763,23 @@
     font-variant-numeric: tabular-nums;
 }
 
-.listaMarco {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    overflow: hidden;
-}
-
-.listaCabecera {
-    display: none;
+.subtitulo {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
 }
 
 .lista {
     list-style: none;
     margin: 0;
     padding: 0;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
 }
 
 .listaItem + .listaItem {
@@ -690,7 +810,7 @@
 }
 
 .filaYo {
-    background: var(--surface-sunken);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
     box-shadow: inset 3px 0 0 var(--primary);
 }
 
@@ -728,19 +848,33 @@
     white-space: nowrap;
 }
 
+/* rango · país · racha, con el separador puesto por CSS (no hay columnas sueltas que lo dupliquen) */
 .filaMeta {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
     font-size: 0.75rem;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
+    overflow: hidden;
 }
 
-/* En el móvil los tres datos van en una línea con separador; en PC cada uno es su columna */
-.metaPais:not(:empty)::before,
-.metaRacha:not(:empty)::before {
-    content: " \00B7  ";
+.filaMeta > span + span::before {
+    content: "\00B7";
+    margin-right: 0.375rem;
+    color: var(--text-light);
+}
+
+.metaRacha {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.metaRacha svg {
+    color: var(--warning);
 }
 
 .filaMetrica {
@@ -790,7 +924,7 @@
 }
 
 .misionCard {
-    padding: 1rem;
+    padding: 0.875rem 1rem;
     border-radius: var(--radius-lg);
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -817,7 +951,9 @@
     color: var(--text-main);
 }
 
-.misionHecha .misionNombre {
+.misionHecha .misionNombre,
+.misionHecha .misionDesc,
+.misionHecha .misionAvance {
     color: var(--success-text);
 }
 
@@ -827,7 +963,7 @@
     gap: 0.25rem;
     padding: 0.125rem 0.5rem;
     border-radius: var(--radius-full);
-    background: var(--surface-sunken);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
     font-size: 0.75rem;
     font-weight: 700;
     color: var(--primary);
@@ -846,121 +982,127 @@
     line-height: 1.4;
 }
 
-.misionHecha .misionDesc {
-    color: var(--success-text);
+.misionAvance {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
-.misionProg {
-    width: 100%;
-    height: 6px;
-    appearance: none;
-    border: 0;
-    border-radius: var(--radius-full);
-    overflow: hidden;
-    background: var(--surface-sunken);
-}
-
-.misionProg::-webkit-progress-bar {
-    background: var(--surface-sunken);
-    border-radius: var(--radius-full);
-}
-
-.misionProg::-webkit-progress-value {
-    background: var(--primary);
-    border-radius: var(--radius-full);
+.misionAvance .misionProg {
+    flex: 1;
 }
 
 .misionHecha .misionProg::-webkit-progress-value {
     background: var(--success);
 }
 
-.misionProg::-moz-progress-bar {
-    background: var(--primary);
-    border-radius: var(--radius-full);
-}
-
 .misionHecha .misionProg::-moz-progress-bar {
     background: var(--success);
 }
 
-.misionPie {
+/* ── Insignias: las ganadas en una fila, las 3 más cerca con su avance ── */
+.ganadas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.ganada {
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
+    gap: 0.375rem;
+    padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--primary) 12%, var(--bg-card));
+    border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--text-main);
 }
 
-/* ── Insignias ────────────────────────────────────────────────── */
-.insigniasGrid {
+.ganadaIcono {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary-fill);
+    color: rgb(255, 255, 255);
+    flex-shrink: 0;
+}
+
+.proximas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.proxima {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.625rem;
-}
-
-@media (min-width: 641px) {
-    .insigniasGrid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-}
-
-.insigniaCard {
-    padding: 0.875rem;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
     border-radius: var(--radius-lg);
     background: var(--bg-card);
     border: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
 }
 
-.insigniaBloqueada {
-    background: var(--surface-sunken);
-}
-
-.insigniaBloqueada .insigniaNombre,
-.insigniaBloqueada .insigniaDesc {
-    opacity: 0.72;
-}
-
-.insigniaActiva {
-    border-color: var(--primary-light);
-}
-
-.insigniaIcono {
-    width: 34px;
-    height: 34px;
+.proximaIcono {
+    width: 36px;
+    height: 36px;
     border-radius: var(--radius-md);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--bg-muted);
+    background: var(--surface-sunken);
     color: var(--text-muted);
 }
 
-.insigniaActiva .insigniaIcono {
-    background: var(--primary-fill);
-    color: rgb(255, 255, 255);
+.proximaTexto {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
 }
 
-.insigniaNombre {
+.proximaTexto strong {
     font-size: 0.875rem;
     font-weight: 700;
     color: var(--text-main);
 }
 
-.insigniaDesc {
+.proximaTexto span {
     font-size: 0.75rem;
-    color: var(--text-muted);
     line-height: 1.35;
+    color: var(--text-muted);
 }
 
-.insigniaAvance {
+.proximaLinea {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.proximaTexto .proximaCifra {
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 /* ── Estados ──────────────────────────────────────────────────── */
@@ -1322,27 +1464,68 @@
     box-shadow: var(--focus-ring);
 }
 
+/* [P1-PLAN-LOTE-1218] Móvil más compacto: que el podio asome en la primera pantalla. Compartir solo con icono,
+   menos aire entre bloques y una tarjeta de «Tu posición» más baja. */
 @media (max-width: 640px) {
     .pagina {
         padding: 0.25rem 1rem 6rem;
-        gap: 1.25rem;
+        gap: 1rem;
     }
 
     .puestoNombre {
         font-size: 0.875rem;
     }
-}
 
-/* == PC: composición propia (no la del móvil estirada) ==================================================
-   [P1-CLASIFICATORIA-PC · 2026-11-27] Columna principal (podio de escenario + tabla con columnas) y
-   columna lateral (tu posición, premios, misiones, insignias). Lo decide el ancho de la página. */
-@container clasif (min-width: 960px) {
-    .titulo {
+    .compartirTexto {
+        display: none;
+    }
+
+    .btnCompartir {
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: 50%;
+    }
+
+    .cierreIcono {
+        width: 32px;
+        height: 32px;
+    }
+
+    .barra {
+        gap: 0.5rem;
+    }
+
+    .controles {
+        gap: 0.5rem;
+    }
+
+    .tu {
+        gap: 0.75rem;
+        padding: 0.875rem 1rem 0;
+    }
+
+    .tuPos {
         font-size: 1.875rem;
     }
 
-    .cabeceraTop {
-        align-items: flex-end;
+    .tuValor {
+        font-size: 1.25rem;
+    }
+
+    .tuPremio {
+        padding: 0.5rem 0.75rem;
+        font-size: 0.8125rem;
+    }
+}
+
+/* == PC: composición propia (no la del móvil estirada) ==================================================
+   [P1-CLASIFICATORIA-PC · 2026-11-27 · 1214] Columna principal (podio + tabla) y lateral (tú, misiones, insignias),
+   cada una apilada por su cuenta: la altura del podio ya no estira la tarjeta de al lado. */
+@container clasif (min-width: 960px) {
+    .cabecera {
+        align-items: center;
     }
 
     .controles {
@@ -1357,62 +1540,32 @@
         flex-shrink: 0;
     }
 
-    .controlesPie {
-        flex: 1;
-        justify-content: flex-end;
-        gap: 1rem;
-    }
-
     .cuerpo {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 340px;
-        grid-template-rows: auto auto auto auto auto 1fr;
-        grid-template-areas:
-            "aviso aviso"
-            "escenario tu"
-            "escenario premios"
-            "tabla misiones"
-            "tabla insignias"
-            "tabla .";
+        grid-template-columns: minmax(0, 1fr) 360px;
         column-gap: 1.75rem;
         row-gap: 1.25rem;
         align-items: start;
     }
 
     .areaAviso {
-        grid-area: aviso;
+        grid-column: 1 / -1;
     }
 
-    .areaEscenario {
-        grid-area: escenario;
-    }
-
-    .areaTu {
-        grid-area: tu;
-    }
-
-    .areaPremios {
-        grid-area: premios;
-    }
-
-    .areaTabla {
-        grid-area: tabla;
-    }
-
-    .areaMisiones {
-        grid-area: misiones;
-    }
-
-    .areaInsignias {
-        grid-area: insignias;
-    }
-
-    .premios {
+    .colPrincipal,
+    .colLateral {
         display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        min-width: 0;
     }
 
     .escenario {
         padding: 2.5rem 2rem 0;
+    }
+
+    .escenarioNota {
+        margin: 0 -2rem;
     }
 
     .escenarioGrid {
@@ -1451,90 +1604,23 @@
         min-height: 96px;
     }
 
-    .resumenPos {
-        font-size: 2.25rem;
-        min-width: 3.5rem;
-    }
-
-    .resumenValor {
-        font-size: 1.25rem;
-    }
-
-    .listaCabecera,
     .fila {
-        display: grid;
-        grid-template-columns: 2.5rem 40px minmax(0, 1.6fr) minmax(0, 1fr) 3.5rem 5.5rem 6rem 16px;
-        align-items: center;
-        column-gap: 0.75rem;
-    }
-
-    .listaCabecera {
-        padding: 0.625rem 1rem;
-        border-bottom: 1px solid var(--border);
-        background: var(--surface-sunken);
-        font-size: 0.75rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--text-muted);
-    }
-
-    .listaCabecera > span:first-child {
-        text-align: center;
-    }
-
-    .listaCabeceraJugador {
-        grid-column: span 2;
-    }
-
-    .listaCabeceraValor {
-        grid-column: span 2;
-        text-align: right;
-        padding-right: calc(16px + 0.75rem);
-    }
-
-    .fila {
-        padding: 0.625rem 1rem;
+        padding: 0.75rem 1.25rem;
     }
 
     .fila:hover {
         background: var(--surface-sunken);
     }
 
-    .filaInfo,
-    .filaMeta {
-        display: contents;
-    }
-
-    .metaPais::before,
-    .metaRacha::before {
-        content: none;
-    }
-
-    .metaRango,
-    .metaPais,
-    .metaRacha {
-        font-size: 0.8125rem;
-        color: var(--text-muted);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+    .filaYo:hover {
+        background: color-mix(in srgb, var(--primary) 14%, transparent);
     }
 
     .filaMetrica {
-        text-align: right;
+        font-size: 1.125rem;
     }
 
-    .areaMisiones .bloqueTitulo,
-    .areaInsignias .bloqueTitulo {
-        font-size: 0.9375rem;
-    }
-
-    .misionCard {
-        padding: 0.875rem;
-    }
-
-    .insigniasGrid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .colLateral .bloqueTitulo {
+        font-size: 1rem;
     }
 }

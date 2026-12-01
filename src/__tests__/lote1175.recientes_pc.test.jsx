@@ -16,18 +16,20 @@ const pintar = (isMobile) => render(
 );
 
 describe('lote 1175 · recientes en PC', () => {
-    it('PC: rótulos de grupo y fecha solo en los grupos viejos, a la derecha', () => {
-        const { container } = pintar(false);
+    // [P1-PLAN-LOTE-1194 · 2026-11-28] SUPERSEDED por decisión del dueño: sin rótulos de grupo; cada fila dice cuándo
+    // fue, con hora («lo más útil para mí es la fecha del chat»). En PC la lista vive en <body> (lote 1193).
+    it('PC: sin rótulos de grupo; cada fila con su fecha y hora', () => {
+        pintar(false);
+        expect(screen.queryByText('Últimos 30 días')).toBeNull();
+        // [1196] la fila ES la fecha; el tema, de tooltip
+        expect(screen.getByText('Hoy')).toBeTruthy();
         expect(screen.getByText('Ayer')).toBeTruthy();
-        expect(screen.getByText('Últimos 30 días')).toBeTruthy();
-        const fechas = container.querySelectorAll('.chat-fecha');
-        expect(fechas.length).toBe(1);                       // solo «Galleta de koko»
-        expect(screen.getByText('Aviso del coach')).toBeTruthy();
+        expect(screen.getByTitle('Aviso del coach')).toBeTruthy();
     });
 
-    it('móvil: la fecha sigue en cada fila, en su segunda línea (sin cambios)', () => {
+    it('móvil: también la fecha con hora en la segunda línea de cada fila', () => {
         const { container } = pintar(true);
-        expect(container.querySelectorAll('.chat-fecha').length).toBe(0);
         expect(container.querySelectorAll('.chat-session-btn').length).toBe(3);
+        expect(screen.getByText('Hoy')).toBeTruthy();
     });
 });

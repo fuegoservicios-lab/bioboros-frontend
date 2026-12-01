@@ -114,7 +114,7 @@ describe('ClasificatoriaPage', () => {
 
         expect(await screen.findByText('Carla M.')).toBeInTheDocument();
         expect(screen.getByText('Atleta #8192')).toBeInTheDocument();
-        expect(screen.getByText('+45 pts podio')).toBeInTheDocument();
+        expect(screen.getByText('+45 de bono')).toBeInTheDocument();
         expect(screen.getAllByText('Angel T.').length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText('Proteína firme')).toBeInTheDocument();
         expect(screen.getByText('Primera chispa')).toBeInTheDocument();
@@ -188,5 +188,36 @@ describe('ClasificatoriaPage', () => {
         render(<MemoryRouter><ClasificatoriaPage /></MemoryRouter>);
         expect(screen.getByText('Carla M.')).toBeInTheDocument();
         expect(screen.queryByLabelText('Cargando clasificatoria')).not.toBeInTheDocument();
+    });
+
+    // [P1-PLAN-LOTE-1214] se entiende a la primera: tu puesto, cuánto te falta, qué te juegas y cómo se suman puntos
+    it('arriba dice tu puesto, cuánto te falta y qué te juegas', async () => {
+        render(<MemoryRouter><ClasificatoriaPage /></MemoryRouter>);
+        const tu = await screen.findByRole('region', { name: 'Tu posición actual' });
+        expect(tu.textContent).toMatch(/#4/);
+        expect(tu.textContent).toMatch(/de 4/);
+        expect(screen.getByText('Te faltan 20 pts para pasar a Luis R.')).toBeInTheDocument();
+        expect(screen.getByText('Entra al top 3 para ganar hasta +45 pts de bono.')).toBeInTheDocument();
+        expect(screen.getByText('¿Cómo sumo puntos?')).toBeInTheDocument();
+        expect(screen.getByText('Puntos ganados esta semana. Al cierre, el marcador vuelve a cero.')).toBeInTheDocument();
+    });
+
+    it('fuera lo que no servía: sin «Arena abierta», sin «activos», sin tarjeta de premios repetida', async () => {
+        render(<MemoryRouter><ClasificatoriaPage /></MemoryRouter>);
+        await screen.findByText('Carla M.');
+        expect(screen.queryByText(/Arena abierta/)).toBeNull();
+        expect(screen.queryByText(/activos/)).toBeNull();
+        expect(screen.queryByText('Premios de la semana')).toBeNull();
+        expect(screen.getByText('La semana cierra en')).toBeInTheDocument();
+        expect(screen.getByText('2d 0h')).toBeInTheDocument();
+    });
+
+    it('insignias: las ganadas como chips y las pendientes con su avance', async () => {
+        render(<MemoryRouter><ClasificatoriaPage /></MemoryRouter>);
+        await screen.findByText('Carla M.');
+        expect(screen.getByText('Primera chispa').closest('li')).toBeInTheDocument();
+        expect(screen.getByText('Próximas insignias')).toBeInTheDocument();
+        expect(screen.getByText('Maestro')).toBeInTheDocument();
+        expect(screen.getByText('1 de 2 desbloqueadas')).toBeInTheDocument();
     });
 });

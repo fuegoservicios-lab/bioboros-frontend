@@ -11,9 +11,103 @@ export const formatoMicro = (v, unit) => {
     return formatNumber(Math.round(n));
 };
 
-/** The 17 daily indicators in the same order as backend diary_nutrients.NUTRIENTS.
- *  Función, no constante: un t() en ámbito de módulo se congela en español. */
-export const filasMicros = (t) => [
+// [P1-PLAN-LOTE-1207 · F3] El panel AMPLIADO (fósforo, cobre, tiamina, grasas…) no es una lista fija: lo decide el
+// servidor con el registro `nutrient` y la cobertura del catálogo, y viaja en `micros_coverage.panel` (el resumen del
+// día) o en `micronutrient_report.extended.panel` (el plan). Se recuerda aquí el último que llegó: lo usan las filas
+// de la tarjeta, el recálculo optimista (`resumirMicros`) y el diario de días anteriores. Vacío = las 17 de siempre.
+const GRUPOS_VALIDOS = new Set(['vitaminas', 'minerales', 'grasas', 'aminoacidos', 'otros']);
+let panelAmpliado = [];
+
+/** Guarda el panel que mandó el servidor (ignora lo malformado). Devuelve el vigente. */
+export const recordarPanel = (panel) => {
+    if (Array.isArray(panel) && panel.length) {
+        const limpio = panel.filter((p) => p && typeof p.key === 'string' && typeof p.label === 'string' && typeof p.unit === 'string')
+            .map((p) => ({ key: p.key, label: p.label, unit: p.unit, group: GRUPOS_VALIDOS.has(p.group) ? p.group : 'otros' }));
+        if (limpio.length) panelAmpliado = limpio;
+    }
+    return panelAmpliado;
+};
+
+export const panelVigente = () => panelAmpliado;
+
+/** Grupo de pantalla de las 17 de siempre (las ampliadas traen el suyo del registro). */
+const MINERALES_BASE = new Set(['sodium_mg', 'potassium_mg', 'calcium_mg', 'iron_mg', 'magnesium_mg', 'zinc_mg', 'selenium_mcg', 'iodine_mcg']);
+export const grupoDeFila = (f) => f.group || (f.key === 'fiber_g' ? 'otros' : MINERALES_BASE.has(f.key) ? 'minerales' : 'vitaminas');
+
+/** The 17 daily indicators in the same order as backend diary_nutrients.NUTRIENTS, + el panel ampliado vigente.
+ *  Función, no constante: un t() en ámbito de módulo se congela en español.
+ *  `ampliados: false` = solo las 17 (lo que se comparte como texto: 49 renglones serían ruido). */
+export const filasMicros = (t, { ampliados = true, soloAmpliados = false } = {}) => {
+    const extra = ampliados || soloAmpliados ? panelAmpliado.map((p) => ({ key: p.key, label: t(p.label), unit: p.unit, group: p.group, ampliado: true })) : [];
+    const filas = soloAmpliados ? extra : [...filasBase(t), ...extra];
+    // [P1-PLAN-LOTE-1209 · F4] Lo que importa para la condición declarada sale primero (en el orden del panel por
+    // condición); el resto conserva el suyo. Sin condiciones, el orden de siempre.
+    const prioridad = clavesPrioritarias();
+    if (!prioridad.length) return filas;
+    const pos = (f) => { const i = prioridad.indexOf(f.key); return i === -1 ? prioridad.length : i; };
+    return filas.map((f, i) => [f, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map(([f]) => f);
+};
+
+// [P1-PLAN-LOTE-1209 · F4] El panel POR CONDICIÓN (renal, embarazo o lactancia, bariátrica, anemia, vegana) lo decide el
+// servidor con el perfil (`/api/nutrition/targets` → `condition_panel`, o `micronutrient_report.condition_panel` en el
+// plan) y se recuerda aquí como el panel ampliado. Ordena; no cambia metas ni es un diagnóstico.
+let condiciones = [];
+export const recordarCondiciones = (panel) => {
+    if (Array.isArray(panel)) {
+        condiciones = panel.filter((c) => c && typeof c.id === 'string' && typeof c.label === 'string' && Array.isArray(c.claves))
+            .map((c) => ({ id: c.id, label: c.label, claves: c.claves.filter((k) => typeof k === 'string'),
+                derivados: Array.isArray(c.derivados) ? c.derivados.filter((k) => typeof k === 'string') : [],
+                proteina: c.proteina === true, motivo: typeof c.motivo === 'string' ? c.motivo : '' }));
+    }
+    return condiciones;
+};
+export const condicionesVigentes = () => condiciones;
+const clavesPrioritarias = () => [...new Set(condiciones.flatMap((c) => c.claves))];
+
+// [P1-PLAN-LOTE-1209 · F4] Espejo de `nutrient_derivatives` (backend, SSOT de las fórmulas): la suma de los insumos de
+// cada comida y los derivados del día. Los números de referencia los vigila un test contra el backend.
+/** FAO/OMS/UNU 2007 (WHO TRS 935, tabla 23), adulto, mg de aminoácido por g de proteína. */
+export const PATRON_AA_MG_POR_G = { histidina: 15, isoleucina: 30, leucina: 59, lisina: 45, azufrados: 22, aromaticos: 38, treonina: 23, triptofano: 6, valina: 39 };
+const DERIVADOS_VERSION = 'f4-2026-11-28';
+const estadoDe = (known, total) => (!known ? 'none' : known >= total ? 'complete' : 'partial');
+const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
+
+/** Derivados de un conjunto de comidas (hierro hemo/no hemo, PRAL, calidad de la proteína, omega-6:omega-3, colina).
+ *  `null` si ninguna trae insumos (fotos, comidas calculadas antes del lote 1209). `dias` > 1 = media diaria. */
+export const resumirDerivados = (meals, dias = 1) => {
+    const accs = (Array.isArray(meals) ? meals : []).map((m) => m?.micros?.derivados).filter((a) => a && typeof a === 'object');
+    if (!accs.length) return null;
+    const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    const a = { total: 0, hierro: { hemo: 0, no_hemo: 0, known: 0 }, pral: { meq: 0, known: 0 }, omega: { n6: 0, n3: 0, known: 0 }, colina: { mg: 0, known: 0 },
+        proteina: { total_g: 0, con_aa_g: 0, known: 0, aa: Object.fromEntries(Object.keys(PATRON_AA_MG_POR_G).map((g) => [g, 0])) } };
+    accs.forEach((x) => {
+        a.total += n(x.total);
+        ['hierro', 'pral', 'omega', 'colina'].forEach((k) => Object.keys(a[k]).forEach((kk) => { a[k][kk] += n(x[k]?.[kk]); }));
+        ['total_g', 'con_aa_g', 'known'].forEach((kk) => { a.proteina[kk] += n(x.proteina?.[kk]); });
+        Object.keys(a.proteina.aa).forEach((g) => { a.proteina.aa[g] += n(x.proteina?.aa?.[g]); });
+    });
+    if (!a.total) return null;
+    const d = Math.max(1, Math.trunc(dias) || 1);
+    const tot = a.total;
+    const { hierro: h, pral: pr, omega: om, colina: co, proteina: p } = a;
+    const hierroTotal = h.hemo + h.no_hemo;
+    const out = { version: DERIVADOS_VERSION, estimado: true,
+        hierro: h.known ? { hemo_mg: r(h.hemo / d, 2), no_hemo_mg: r(h.no_hemo / d, 2), hemo_pct: hierroTotal > 0 ? r((100 * h.hemo) / hierroTotal, 1) : null, known: h.known, total: tot, status: estadoDe(h.known, tot) } : null,
+        pral: pr.known ? { meq: r(pr.meq / d, 1), known: pr.known, total: tot, status: estadoDe(pr.known, tot) } : null,
+        omega: om.known ? { n6_g: r(om.n6 / d, 2), n3_g: r(om.n3 / d, 3), ratio: om.n3 > 0 ? r(om.n6 / om.n3, 1) : null, known: om.known, total: tot, status: estadoDe(om.known, tot) } : null,
+        proteina: null,
+        colina: co.known ? { mg: r(co.mg / d, 1), known: co.known, total: tot, status: estadoDe(co.known, tot) } : null,
+        comidas: { con_datos: accs.length, total: (Array.isArray(meals) ? meals : []).length } };
+    if (p.known && p.con_aa_g > 0) {
+        const porAa = Object.fromEntries(Object.entries(PATRON_AA_MG_POR_G).map(([g, ref]) => [g, r((1000 * p.aa[g]) / p.con_aa_g / ref, 2)]));
+        const limitante = Object.keys(porAa).reduce((m, g) => (porAa[g] < porAa[m] ? g : m));
+        out.proteina = { puntuacion: porAa[limitante], limitante: porAa[limitante] < 1 ? limitante : null, por_aa: porAa,
+            proteina_con_datos_pct: p.total_g > 0 ? r((100 * p.con_aa_g) / p.total_g, 1) : null, known: p.known, total: tot, status: estadoDe(p.known, tot) };
+    }
+    return out;
+};
+
+const filasBase = (t) => [
     { key: 'fiber_g', label: t('Fibra'), unit: 'g' },
     { key: 'sodium_mg', label: t('Sodio'), unit: 'mg' },
     { key: 'potassium_mg', label: t('Potasio'), unit: 'mg' },
@@ -51,6 +145,7 @@ export const coberturaMicro = (key, value, coverage) => {
 export const resumirMicros = (meals) => {
     const lista = Array.isArray(meals) ? meals : [];
     const keys = filasMicros((s) => s).map((f) => f.key);
+    const panel = panelVigente();
     const tot = Object.fromEntries(keys.map((k) => [k, null]));
     const evidence = Object.fromEntries(keys.map((k) => [k, { known: 0, total: lista.length, complete: 0, sources: [] }]));
     let conDatos = 0;
@@ -70,12 +165,13 @@ export const resumirMicros = (meals) => {
         });
     });
     const origen = origenPorNutriente(lista);
+    const derivados = resumirDerivados(lista);
     return {
         micros: Object.fromEntries(keys.map((k) => [k, tot[k] === null ? null : Math.round(tot[k] * 1000) / 1000])),
         coverage: { con_datos: conDatos, total: lista.length, by_nutrient: Object.fromEntries(keys.map((k) => {
             const c = evidence[k];
             return [k, { known: c.known, total: c.total, status: !c.known ? 'none' : c.complete === c.total ? 'complete' : 'partial', sources: c.sources, ...origen[k] }];
-        })), catalog_version: 'diary-micros-2026-10-10-v1' },
+        })), catalog_version: 'diary-micros-2026-10-10-v1', ...(panel.length ? { panel } : {}), ...(derivados ? { derivados } : {}) },
     };
 };
 
@@ -115,7 +211,14 @@ export const origenPorNutriente = (meals) => {
 /** Nombre legible de la fuente de composición (el catálogo guarda códigos como «usda» o «manual»). */
 export const nombreFuente = (source, t) => {
     const s = String(source?.source || '').toLowerCase();
+    // [P1-PLAN-LOTE-1207 · F5] el panel de un alimento PARECIDO de USDA, no del propio: se dice (BD-3)
+    if (s === 'bioboros_proxy') return t('Equivalente de USDA (aproximado)');
     if (s === 'usda' || s.startsWith('usda')) return 'USDA FoodData Central';
+    // [P1-PLAN-LOTE-1208] nombres propios de las fuentes que sustituyeron a LATINFOODS: no se traducen
+    if (s === 'taco' || s.startsWith('taco ')) return 'TACO (NEPA/UNICAMP)';
+    // [P1-PLAN-LOTE-1210] la tabla francesa que sustituyó a BEDCA en los embutidos españoles
+    if (s === 'ciqual' || s.startsWith('ciqual ')) return 'Ciqual (ANSES)';
+    if (s === 'off' || s === 'open_food_facts' || s.startsWith('open food facts')) return 'Open Food Facts';
     if (s === 'manual') return t('Catálogo revisado a mano');
     if (s === 'legacy' || !s) return t('Catálogo anterior');
     if (s === 'etiqueta del producto' || s === 'food_label') return t('Etiqueta del producto');

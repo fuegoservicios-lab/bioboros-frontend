@@ -4,18 +4,18 @@ import { BookOpen, ChevronDown, FlaskConical, Info } from 'lucide-react';
 import { useT, formatPercent } from '../../i18n';
 import { healthSourcesFor } from '../../data/healthSources';
 import { HealthSourcesPanel } from '../common/HealthSources';
-import { formatoMicro, filasMicros, cantidadMicro, coberturaMicro, fuentesAgrupadas, pistaSodio } from './microsShared';
+import { formatoMicro, filasMicros, cantidadMicro, coberturaMicro, fuentesAgrupadas, pistaSodio, grupoDeFila, condicionesVigentes } from './microsShared';
+import DerivadosNutricion, { ParaTi } from './DerivadosNutricion';
 import styles from './MicrosList.module.css';
 
 /** Los que se ven sin desplegar. */
 const BASE = 8;
-const MINERALS = new Set(['sodium_mg', 'potassium_mg', 'calcium_mg', 'iron_mg', 'magnesium_mg', 'zinc_mg', 'selenium_mcg', 'iodine_mcg']);
 
 /** Organismo de la referencia en el idioma de la app («WHO» → «OMS»); RDA/AI/DRI son siglas técnicas. */
 const organismo = (tipo, t) => (tipo === 'WHO' ? t('OMS') : tipo || 'DRI');
 
 /** [MICROS-ORIGEN · 2026-11-11] El detalle de un nutriente: de dónde vino, qué falta y con qué se calculó. */
-const DetalleNutriente = ({ f, unit, value, cov, meta, target, techo, partial, t }) => {
+const DetalleNutriente = ({ f, unit, value, cov, meta, target, techo, partial, t, plan = false }) => {
     const top = Array.isArray(cov.top) ? cov.top : [];
     const otros = cov.others && cov.others.count > 0 ? cov.others : null;
     const faltan = Array.isArray(cov.missing) ? cov.missing : [];
@@ -23,12 +23,16 @@ const DetalleNutriente = ({ f, unit, value, cov, meta, target, techo, partial, t
     const parte = (v) => (base > 0 ? Math.round((v / base) * 100) : 0);
     const fuentes = fuentesAgrupadas(cov.sources, t);
     const dominante = techo && top.length > 1 && parte(top[0].value) >= 30 ? top[0] : null;
+    // [P1-PLAN-LOTE-1207] En el plan la cobertura cuenta INGREDIENTES (la media diaria sale de todos ellos), no comidas.
+    const cobertura = plan
+        ? (value === null ? t('Ningún ingrediente del plan trae este dato.')
+            : partial ? t('Calculado con {known} de {total} ingredientes del plan. Lo que no tiene datos no se suma, así que el total real puede ser mayor.', { known: cov.known, total: cov.total })
+                : t('Calculado con todos los ingredientes del plan.'))
+        : (value === null ? t('Ninguna comida registrada trae este dato todavía.')
+            : partial ? t('Calculado con {known} de {total} comidas. Lo que no tiene datos no se suma, así que el total real puede ser mayor.', { known: cov.known, total: cov.total })
+                : t('Calculado con todas tus comidas registradas.'));
     return <div className={styles.evidenceBody}>
-        {value === null
-            ? <p>{t('Ninguna comida registrada trae este dato todavía.')}</p>
-            : partial
-                ? <p>{t('Calculado con {known} de {total} comidas. Lo que no tiene datos no se suma, así que el total real puede ser mayor.', { known: cov.known, total: cov.total })}</p>
-                : <p>{t('Calculado con todas tus comidas registradas.')}</p>}
+        <p>{cobertura}</p>
         {top.length > 0 && <>
             <p className={styles.originTitle}>{t('Lo que más aportó')}</p>
             <ol className={styles.origin}>
@@ -68,8 +72,10 @@ const DetalleNutriente = ({ f, unit, value, cov, meta, target, techo, partial, t
         {fuentes.length > 0 && <p className={styles.sources}>{t('Composición')}: {fuentes.map((g, i) => <span key={g.nombre}>{i > 0 ? ' · ' : ''}{g.url ? <a href={g.url} target="_blank" rel="noopener noreferrer">{g.nombre}</a> : g.nombre}{g.n > 1 ? ` (${g.n})` : ''}</span>)}</p>}
     </div>;
 };
-DetalleNutriente.propTypes = { f: PropTypes.object, unit: PropTypes.string, value: PropTypes.number, cov: PropTypes.object, meta: PropTypes.object, target: PropTypes.number, techo: PropTypes.bool, partial: PropTypes.bool, t: PropTypes.func };
-const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true, sourcesContext = null }) => {
+DetalleNutriente.propTypes = { f: PropTypes.object, unit: PropTypes.string, value: PropTypes.number, cov: PropTypes.object, meta: PropTypes.object, target: PropTypes.number, techo: PropTypes.bool, partial: PropTypes.bool, t: PropTypes.func, plan: PropTypes.bool };
+/** [P1-PLAN-LOTE-1207 · F3] Grupos de «Ver todos». Solo se muestra un filtro si tiene filas. */
+const GRUPOS = ['minerales', 'vitaminas', 'grasas', 'aminoacidos', 'otros'];
+const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true, sourcesContext = null, soloAmpliados = false, plan = false }) => {
     const t = useT();
     const wrapRef = useRef(null);
     const [expanded, setExpanded] = useState(false);
@@ -79,10 +85,12 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
     const [abiertos, setAbiertos] = useState(() => new Set());
     const alternar = (key, open) => setAbiertos((prev) => { const n = new Set(prev); if (open) n.add(key); else n.delete(key); return n; });
     const nSources = sourcesContext ? healthSourcesFor(sourcesContext, '').length : 0;
-    const rows = filasMicros(t);
-    const esMineral = (f) => MINERALS.has(f.key);
-    const esVitamina = (f) => f.key !== 'fiber_g' && !MINERALS.has(f.key);
-    const visible = (expanded ? rows : rows.slice(0, BASE)).filter((f) => group === 'all' || (group === 'minerals' ? esMineral(f) : esVitamina(f)));
+    const rows = filasMicros(t, { soloAmpliados });
+    // [P1-PLAN-LOTE-1209 · F4] panel por condición (ordena las filas en `filasMicros`) y derivados del día o del plan
+    const condiciones = condicionesVigentes();
+    const visible = (expanded ? rows : rows.slice(0, BASE)).filter((f) => group === 'all' || grupoDeFila(f) === group);
+    const etiquetaGrupo = { minerales: t('Minerales'), vitaminas: t('Vitaminas'), grasas: t('Grasas'), aminoacidos: t('Aminoácidos'), otros: t('Otros') };
+    const filtros = [['all', t('Todos'), rows.length], ...GRUPOS.map((id) => [id, etiquetaGrupo[id], rows.filter((f) => grupoDeFila(f) === id).length]).filter(([, , n]) => n > 0)];
     const hayMetas = !!(metas && Object.keys(metas).length);
     const estadoDe = (f) => { const v = cantidadMicro(micros?.[f.key]); return v === null ? 'none' : coberturaMicro(f.key, v, coverage).status === 'partial' ? 'partial' : 'full'; };
     const presentes = new Set(visible.map(estadoDe));
@@ -98,8 +106,9 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
         });
     };
     return <div ref={wrapRef} className={`${styles.wrap} ${compact ? styles.compact : ''}`}>
+        {!soloAmpliados && <ParaTi condiciones={condiciones} />}
         {expanded && <div className={styles.filters} role="group" aria-label={t('Grupo de nutrientes')}>
-            {[['all', t('Todos'), rows.length], ['minerals', t('Minerales'), rows.filter(esMineral).length], ['vitamins', t('Vitaminas'), rows.filter(esVitamina).length]].map(([id, label, n]) => <button type="button" key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>{label}<span className={styles.filterCount} aria-hidden="true">{n}</span></button>)}
+            {filtros.map(([id, label, n]) => <button type="button" key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>{label}<span className={styles.filterCount} aria-hidden="true">{n}</span></button>)}
         </div>}
         <div className={styles.sheet}>
             <ul className={styles.list}>{visible.map((f) => {
@@ -138,7 +147,7 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
                             {techo && value !== null && target > 0 && value > target && <span className={styles.limitNote}>{`${t('{n} {unit} sobre el máximo recomendado ({pct})', { n: formatoMicro(value - target, unit), unit, pct: formatPercent(Math.round(ratio * 100)) })}${partial ? ` · ${t('puede ser más')}` : ''}`}</span>}
                             {!compact && techo && !partial && value !== null && target > value && <span className={styles.ceilingRemaining}>{t('A {n} {unit} del máximo recomendado', { n: formatoMicro(target - value, unit), unit })}</span>}
                         </summary>
-                        {abiertos.has(f.key) && <DetalleNutriente f={f} unit={unit} value={value} cov={cov} meta={meta} target={target} techo={techo} partial={partial} t={t} />}
+                        {abiertos.has(f.key) && <DetalleNutriente f={f} unit={unit} value={value} cov={cov} meta={meta} target={target} techo={techo} partial={partial} t={t} plan={plan} />}
                     </details>
                 </li>;
             })}</ul>
@@ -149,6 +158,7 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
                 <ChevronDown className={styles.expandChevron} size={16} strokeWidth={2.2} aria-hidden="true" />
             </button>
         </div>
+        <DerivadosNutricion derivados={coverage?.derivados || null} condiciones={condiciones} metas={metas} plan={plan} />
         {/* El estado de los datos ya no se repite en cada fila: el punto lo dice y esta leyenda lo nombra. */}
         <ul className={styles.legend}>
             {ESTADOS.filter(([id]) => presentes.has(id)).map(([id, label, cls]) => <li key={id}><span className={`${styles.dot} ${cls}`} aria-hidden="true" />{label}</li>)}
@@ -178,5 +188,5 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
         {showNotes && !hayMetas && <p className={styles.note}>{t('Sin metas todavía: completa sexo y edad en Configuración.')}</p>}
     </div>;
 };
-MicrosList.propTypes = { micros: PropTypes.object, coverage: PropTypes.object, metas: PropTypes.object, compact: PropTypes.bool, showNotes: PropTypes.bool, sourcesContext: PropTypes.string };
+MicrosList.propTypes = { micros: PropTypes.object, coverage: PropTypes.object, metas: PropTypes.object, compact: PropTypes.bool, showNotes: PropTypes.bool, sourcesContext: PropTypes.string, soloAmpliados: PropTypes.bool, plan: PropTypes.bool };
 export default MicrosList;

@@ -33,6 +33,12 @@ describe('[639] la pestaña de /admin', () => {
         expect(document.title).toBe('Panel de administración · Bioboros');
     });
 
+    it('la ruta de acceso al panel también tiene título propio y noindex', () => {
+        enRuta('/admin/acceso');
+        expect(document.title).toBe('Acceso al panel · Bioboros');
+        expect(robots()).toContain('noindex');
+    });
+
     it('una ruta de verdad inexistente sigue siendo «no encontrada»', () => {
         enRuta('/admin2');
         expect(document.title).toContain('no encontrada');

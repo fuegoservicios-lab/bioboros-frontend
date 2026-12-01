@@ -81,7 +81,7 @@ describe('lote 144 · respuesta al ratón de los controles con estilo en línea'
         expect(leer('src/components/dashboard/StatusNotice.jsx')).toContain("data-hover={peso === 'accion' ? 'boton' : 'fila'}");
         // el icono del historial del chat tenía un hover a mano con negro al 5 %: invisible en oscuro
         const ap = leer('src/pages/AgentPage.jsx');
-        expect(ap).toMatch(/data-hover="icono"\s+aria-label=\{t\('Ver historial de chats'\)\}/);
+        expect(ap).toMatch(/data-hover="icono"\s+aria-label=\{showSidebar \? t\('Cerrar historial de chats'\) : t\('Ver historial de chats'\)\}/);   // [1196] un botón abre y cierra
         expect(ap).not.toContain("e.currentTarget.style.background = 'rgba(0,0,0,0.05)'");
     });
 });

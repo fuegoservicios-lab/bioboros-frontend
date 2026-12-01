@@ -870,3 +870,105 @@
 @media (prefers-reduced-motion: reduce) {
   .mf-illu, .mf-illu * { animation: none !important; }
 }
+
+/* ==========================================================================
+ * [P1-PLAN-LOTE-1195 · 2026-11-28] El paso del código, pulido («la veo bien pero siento que le falta pulir»).
+ * Cabecera con icono + «Revisa tu correo», el código en SEIS casillas (un solo <input> real encima, transparente,
+ * para el autocompletado del sistema y el pegado), la casilla siguiente marcada, error que tiembla y entrada suave.
+ * Tamaños de la escala y radios con token (trinquete del lote 1063). El campo real mide 16 px: sin zoom en iOS.
+ * ==========================================================================*/
+.mf-card--codigo { gap: 1rem; animation: mfPasoCodigo 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes mfPasoCodigo { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.mf-code-head { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; text-align: center; }
+.mf-code-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 0.2rem;
+  border-radius: 50%;
+  background: rgba(129, 140, 248, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.32);
+  color: var(--mf-primary);
+}
+.mf-code-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--mf-text); }
+.mf-card--codigo .mf-code-hint { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+
+.mf-otp { position: relative; cursor: text; }
+.mf-otp__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: var(--z-raised);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  letter-spacing: 0;
+  outline: none;
+  cursor: text;
+}
+.mf-otp__input::selection { background: transparent; }
+.mf-otp__casillas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.55rem; }
+.mf-otp__casilla {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 58px;
+  border-radius: var(--radius-md, 12px);
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--mf-border);
+  color: var(--mf-text);
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+.mf-otp__casilla[data-llena="true"] {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(129, 140, 248, 0.08);
+  animation: mfDigito 0.18s ease-out;
+}
+.mf-otp__casilla[data-activa="true"] {
+  border-color: var(--mf-primary);
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
+}
+/* el cursor que parpadea en la casilla vacía que toca */
+.mf-otp__casilla[data-activa="true"]:not([data-llena="true"])::after {
+  content: '';
+  width: 2px;
+  height: 26px;
+  border-radius: 1px;
+  background: var(--mf-primary);
+  animation: mfCaret 1s steps(1) infinite;
+}
+@keyframes mfDigito { from { transform: scale(0.92); } to { transform: none; } }
+@keyframes mfCaret { 50% { opacity: 0; } }
+.mf-otp[data-error="true"] .mf-otp__casilla { border-color: rgba(248, 113, 113, 0.6); background: rgba(248, 113, 113, 0.07); }
+.mf-otp[data-error="true"] .mf-otp__casillas { animation: mfTiembla 0.36s ease; }
+@keyframes mfTiembla { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+.mf-otp[data-cargando="true"] .mf-otp__casillas { opacity: 0.6; }
+.mf-card--codigo .mf-error { margin-bottom: 0; }
+
+.mf-card--codigo .mf-code-actions { margin-top: 0.15rem; }
+.mf-card--codigo .mf-privacy { margin-top: 0.1rem; }
+
+@media (max-width: 880px) {
+  /* en el teléfono la cabecera del código SUSTITUYE al titular de la pantalla: un solo título y menos altura encima
+     del teclado (la ilustración se queda: es la misma pantalla y reparte el aire de arriba) */
+  .mf-login:has(.mf-card--codigo) .mf-headline { display: none; }
+  .mf-otp__casillas { gap: 0.45rem; }
+  .mf-otp__casilla { height: 56px; }
+  .mf-code-icon { width: 44px; height: 44px; }
+}
+@media (max-width: 360px) {
+  .mf-otp__casilla { height: 50px; font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-card--codigo, .mf-otp__casilla, .mf-otp[data-error="true"] .mf-otp__casillas { animation: none; }
+  .mf-otp__casilla[data-activa="true"]:not([data-llena="true"])::after { animation: none; }
+}

@@ -9,18 +9,18 @@
  *     con el coach, minutos de voz en vivo, planes con IA en Beta), los mismos que aplica el servidor
  *     (`backend/topes_por_nivel.py` ↔ `TIER_LIMITS`).
  *   - El contador es el producto estable y es gratis para siempre: la página lo dice arriba, antes de vender nada.
- *   - Móvil primero: una columna de tarjetas compactas, botón de la app (`components/ui/Button`), tokens del sistema
- *     de diseño (sin degradados, hex ni tamaños fuera de escala). La tabla y las preguntas, solo en pantallas anchas.
+ *   - [P1-PLAN-LOTE-1186] Móvil: lista que se elige tocando + barra fija con el botón y el precio. Botón de la app (`components/ui/Button`), tokens del sistema
+ *     de diseño (sin degradados, hex ni tamaños fuera de escala). La tabla comparativa, solo en pantallas anchas.
  *
  * La lógica del cobro (checkout persistido en la URL, verify antes de navegar, invitados → cuenta) es la de siempre.
  */
-import React, { useState, lazy, Suspense, useEffect, useRef } from 'react';
+import React, { useState, lazy, Suspense, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAssessment } from '../context/AssessmentContext';
 // [P1-PLAN-LOTE-680] Invitado → hoja «Guarda tu plan» (login sin salir del plan) en vez de toast + /register.
 import { pedirCuentaInvitado } from '../utils/hojaGuardarPlan';
 import {
-    ArrowLeft, Check, X, ChevronDown, ShieldCheck, Camera, MessageCircle, Mic, CalendarRange, Gauge,
+    ArrowLeft, Check, ChevronDown, ShieldCheck, Camera, MessageCircle, Mic, CalendarRange, Gauge,
     Headphones, Rocket,
 } from 'lucide-react';
 import styles from './Upgrade.module.css';
@@ -32,7 +32,7 @@ const PaymentModal = lazy(() => import('../components/dashboard/PaymentModal'));
 // copia JSX obsoleta).
 import { apexUrl } from '../config/site';
 import { nativeIapAvailable } from '../config/platform';
-import { initRevenueCat, getNativeOfferings, purchaseNativePlan, restoreNativePurchases } from '../features/billing/revenuecat';
+import { initRevenueCat, getNativeOfferings, purchaseNativePlan, restoreNativePurchases, resultadoDeRestaurar } from '../features/billing/revenuecat';
 import { toast } from 'sonner';
 import iconoDeAviso from '../utils/iconoDeAviso';
 // [P3-I18N-MARCA-HORNEADA-EN-26-CLAVES] la marca entra como variable, no horneada en la clave.
@@ -84,20 +84,6 @@ function getSiempreIncluido() {
     ];
 }
 
-/* Tabla comparativa (pantallas anchas): las mismas cifras que las tarjetas. */
-function getFilasTabla() {
-    const fila = (nombre, clave) => ({ nombre, valores: Object.fromEntries(['gratis', ...PAGO].map((tier) => [tier, formatNumber(TIER_LIMITS[tier][clave])])) });
-    return [
-        fila(t('Fotos analizadas al día'), 'fotos_dia'),
-        fila(t('Mensajes con el coach al día'), 'coach_dia'),
-        fila(t('Mensajes con el coach al mes'), 'coach_mes'),
-        fila(t('Minutos de voz en vivo al mes'), 'voz_min_mes'),
-        { nombre: t('Planes con IA al mes (Beta)'), valores: Object.fromEntries(['gratis', ...PAGO].map((tier) => [tier, formatNumber(TIER_CREDITS[tier])])) },
-        { nombre: t('Contador, buscador y progreso'), valores: { gratis: true, basic: true, plus: true, ultra: true } },
-        { nombre: t('Soporte prioritario'), valores: { gratis: false, basic: false, plus: false, ultra: true } },
-    ];
-}
-
 /* ============================================================
    CONFIG: FAQ
    ============================================================ */
@@ -139,13 +125,21 @@ function getFaqItems(isNativeIap = false) {
    COMPONENTES INLINE
    ============================================================ */
 
-const CeldaTabla = ({ value, destacada }) => {
-    const t = useT();
-    const cls = destacada ? styles.compTableCellHighlight : '';
-    if (value === true) return <td className={cls}><Check size={18} className={styles.compTableIconYes} aria-label={t('Incluido')} /></td>;
-    if (value === false) return <td className={cls}><X size={18} className={styles.compTableIconNo} aria-label={t('No incluido')} /></td>;
-    return <td className={cls}>{value}</td>;
-};
+/** ¿Pantalla de teléfono? El MISMO corte que `Upgrade.module.css` (639px): ahí decide la lista que se elige tocando. */
+const CONSULTA_MOVIL = '(max-width: 639px)';
+function useEsMovil() {
+    const leer = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia(CONSULTA_MOVIL).matches : false);
+    const [esMovil, setEsMovil] = useState(leer);
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+        const mq = window.matchMedia(CONSULTA_MOVIL);
+        const alCambiar = () => setEsMovil(mq.matches);
+        mq.addEventListener?.('change', alCambiar);
+        return () => mq.removeEventListener?.('change', alCambiar);
+    }, []);
+    return esMovil;
+}
 
 const FAQItem = ({ item, isOpen, onToggle }) => (
     <div className={`${styles.faqItem} ${isOpen ? styles.faqItemOpen : ''}`}>
@@ -183,51 +177,11 @@ const Upgrade = () => {
     const [nativeLoadingOfferings, setNativeLoadingOfferings] = useState(isNativeIap);
     const [purchasingTier, setPurchasingTier] = useState(null);
     const [restoringPurchases, setRestoringPurchases] = useState(false);
-    const [activeMobileTier, setActiveMobileTier] = useState('plus');
-    const plansGridRef = useRef(null);
-    const cardRefs = useRef({});
-
-    const scrollToMobileTier = (tier, behavior = 'smooth') => {
-        const container = plansGridRef.current;
-        const card = cardRefs.current[tier];
-        if (!container || !card || container.clientWidth <= 0) return;
-        const left = Math.max(0, card.offsetLeft - (container.clientWidth - card.clientWidth) / 2);
-        if (behavior === 'instant' || typeof container.scrollTo !== 'function') {
-            container.scrollLeft = left;
-        } else {
-            container.scrollTo({ left, behavior });
-        }
-        setActiveMobileTier(tier);
-    };
-
-    useEffect(() => {
-        if (typeof window === 'undefined' || window.innerWidth >= 640) return undefined;
-        const center = () => scrollToMobileTier('plus', 'instant');
-        const raf = window.requestAnimationFrame(center);
-        const timer = window.setTimeout(center, 60);
-        return () => {
-            window.cancelAnimationFrame(raf);
-            window.clearTimeout(timer);
-        };
-    }, []);
-
-    const handlePlansScroll = () => {
-        const container = plansGridRef.current;
-        if (!container || container.clientWidth <= 0) return;
-        const center = container.scrollLeft + container.clientWidth / 2;
-        let closest = null;
-        let minDist = Infinity;
-        for (const tier of PAGO) {
-            const card = cardRefs.current[tier];
-            if (!card) continue;
-            const dist = Math.abs(card.offsetLeft + card.clientWidth / 2 - center);
-            if (dist < minDist) {
-                minDist = dist;
-                closest = tier;
-            }
-        }
-        if (closest && closest !== activeMobileTier) setActiveMobileTier(closest);
-    };
+    // [P1-PLAN-LOTE-1186 · 2026-11-27] En el teléfono los planes son una LISTA que se elige tocando (el carrusel
+    // escondía dos de tres planes a los lados y dejaba media pantalla vacía); el elegido se despliega y la barra de
+    // abajo lleva el botón con su precio. En pantallas anchas cada tarjeta conserva su botón.
+    const esMovil = useEsMovil();
+    const [elegido, setElegido] = useState(null);
 
     useEffect(() => {
         if (!isNativeIap) return;
@@ -261,6 +215,20 @@ const Upgrade = () => {
     const rawTier = (planPagado(userProfile) || '').toLowerCase().trim();  // [P1-PLAN-LOTE-776] lo que se PAGA
     const currentTier = ['gratis', 'basic', 'plus', 'ultra', 'admin'].includes(rawTier) ? rawTier : 'gratis';
     const currentRank = TIER_RANK[currentTier] || 1;
+    // [P1-PLAN-LOTE-1191 · 2026-11-28] Una suscripción viva pagada por la OTRA vía (PayPal en el iPhone, Apple en la web):
+    // comprar aquí cobraría dos veces, así que los planes de pago no se venden y se dice dónde cambiarlo. En el
+    // iPhone no se nombra la web ni PayPal (Apple 3.1.1). El servidor cancela la renovación de PayPal si aun así entra.
+    const proveedorPago = userProfile?.subscription_provider || (userProfile?.paypal_subscription_id ? 'paypal' : null);
+    const pagoVivo = currentRank > 1 && currentTier !== 'admin'
+        && ['ACTIVE', 'PAYMENT_RETRYING', 'APPROVED'].includes(String(userProfile?.subscription_status || '').toUpperCase());
+    const pagaPorOtraVia = Boolean(pagoVivo && proveedorPago
+        && (isNativeIap ? proveedorPago !== 'apple' : proveedorPago === 'apple'));
+    const avisoOtraVia = isNativeIap
+        ? t('Ya tienes una suscripción activa con otro método de pago. Para cambiar de plan, hazlo donde la contrataste: así no se te cobra dos veces.')
+        : t('Tu suscripción es de Apple. Para cambiar de plan, hazlo desde la app en tu iPhone: así no se te cobra dos veces.');
+    // Sin elección del usuario: Plus si está por encima de lo que paga; si no, el siguiente; si ya tiene el más alto, el suyo.
+    const tierElegido = elegido
+        || (currentRank < TIER_RANK.plus ? 'plus' : PAGO.find((p) => TIER_RANK[p] > currentRank) || (PAGO.includes(currentTier) ? currentTier : 'ultra'));
 
     // tier-aware: Ultra siempre mensual (ver ANNUAL_DISABLED_TIERS).
     const getPrice = (tier) => PRICING[tier]?.[isAnnualForTier(tier) ? 'annual' : 'monthly']?.price || '0';
@@ -286,6 +254,10 @@ const Upgrade = () => {
         const targetRank = TIER_RANK[tier] || 1;
         if (targetRank <= currentRank) {
             navigate('/dashboard');
+            return;
+        }
+        if (pagaPorOtraVia) {
+            toast.info(avisoOtraVia);
             return;
         }
         const annual = isAnnualForTier(tier);
@@ -340,14 +312,19 @@ const Upgrade = () => {
         setRestoringPurchases(true);
         try {
             if (session?.user?.id) await initRevenueCat(session.user.id);
+            const antes = { tier: currentTier, provider: userProfile?.subscription_provider };   // ANTES de restaurar
             const sync = await restoreNativePurchases();
             await Promise.all([
                 refreshProfileAndPlan?.(),
                 session?.user?.id ? checkPlanLimit?.(session.user.id) : Promise.resolve(),
             ]);
-            if (sync?.active) {
-                toast.success(t('Tu suscripción se restauró correctamente.'));
+            const resultado = resultadoDeRestaurar(antes, sync);
+            const plan = tierDisplayName(sync?.plan_tier, t);
+            if (resultado === 'restaurada') {
+                toast.success(t('Recuperamos tu suscripción a {plan}.', { plan }));
                 navigate('/dashboard');
+            } else if (resultado === 'ya_activa') {
+                toast.info(t('Tu suscripción a {plan} ya estaba activa. No había nada que restaurar.', { plan }));
             } else {
                 toast.info(t('No encontramos suscripciones activas en tu Apple ID.'));
             }
@@ -446,6 +423,7 @@ const Upgrade = () => {
         if (currentTier === tier) return t('Tu Plan Actual');
         const targetRank = TIER_RANK[tier] || 1;
         if (targetRank < currentRank) return t('Incluido en tu Plan');
+        if (pagaPorOtraVia && tier !== 'gratis') return t('Cámbialo donde lo contrataste');
         return tier === 'gratis' ? t('Empezar Gratis') : t('Cambiar a {plan}', { plan: tierDisplayName(tier, t) });
     };
 
@@ -456,6 +434,7 @@ const Upgrade = () => {
         if (!userProfile?.id) return false;
         if (currentTier === tier) return true;
         const targetRank = TIER_RANK[tier] || 1;
+        if (pagaPorOtraVia && tier !== 'gratis') return true;
         return targetRank < currentRank;
     };
 
@@ -485,20 +464,33 @@ const Upgrade = () => {
             : null;
         const equivMonto = isNativeIap ? nativeEquivUsd : getMonthlyEquiv(tier);
 
+        const esElegido = tierElegido === tier;
         const cardClass = [
             styles.planCard,
             isFree && styles.planCardFree,
             isCurrent && styles.planCardCurrent,
             isPopular && styles.planCardPopular,
+            esElegido && styles.planCardSelected,
         ].filter(Boolean).join(' ');
+        // En el teléfono la tarjeta ES la opción (radio): tocarla la elige; el botón vive en la barra de abajo.
+        const comoOpcion = esMovil ? {
+            role: 'radio',
+            'aria-checked': esElegido,
+            tabIndex: 0,
+            onClick: () => setElegido(tier),
+            onKeyDown: (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setElegido(tier); }
+            },
+        } : {};
 
         return (
             <article
                 key={tier}
-                ref={(el) => { cardRefs.current[tier] = el; }}
                 className={cardClass}
                 aria-label={displayName}
+                {...comoOpcion}
             >
+                <span className={styles.planRadio} aria-hidden="true" />
                 <header className={styles.planHead}>
                     <h3 className={styles.planName}>{displayName}</h3>
                     {isCurrent && <span className={`${styles.planBadge} ${styles.planBadgeCurrent}`}>{t('Tu plan')}</span>}
@@ -582,6 +574,31 @@ const Upgrade = () => {
         );
     };
 
+    const ctaNombre = (tier) => t('Suscripción {plan}', { plan: tierDisplayName(tier, t) });
+
+    /** Precio del plan tal como se cobra (en iOS, el de la App Store en la moneda del usuario). */
+    const precioDe = (tier) => {
+        if (tier === 'gratis') return t('Gratis para siempre');
+        if (isNativeIap) {
+            const pkg = nativeOfferings?.[tier]?.[isAnnualForTier(tier) ? 'annual' : 'monthly'];
+            return pkg?.priceString ? `${pkg.priceString}${getPeriodLabel(tier)}` : '';
+        }
+        return `USD$${getPrice(tier)}${getPeriodLabel(tier)}`;
+    };
+
+    /** El botón de la barra de abajo (teléfono): MISMAS reglas que el botón de la tarjeta. */
+    const botonDe = (tier) => {
+        const isFree = tier === 'gratis';
+        const pkg = isNativeIap && !isFree ? nativeOfferings?.[tier]?.[isAnnualForTier(tier) ? 'annual' : 'monthly'] : null;
+        const disabled = isButtonDisabled(tier)
+            || (isNativeIap && !isFree && (purchasingTier !== null || nativeLoadingOfferings || !pkg?.aPackage));
+        let label = getButtonText(tier);
+        if (purchasingTier === tier) label = t('Procesando compra...');
+        else if (isNativeIap && !isFree && nativeLoadingOfferings && !pkg?.aPackage) label = t('Cargando precios...');
+        return { disabled, label, onClick: () => (isFree ? handleFreePlanClick() : handleUpgradeClick(tier, ctaNombre(tier))) };
+    };
+    const botonElegido = botonDe(tierElegido);
+
     return (
         <div className={styles.root}>
             {/* --- MODAL DE PAGO --- [P5-SPEED-PAYMENTMODAL-LAZY] chunk lazy al abrir (solo web). */}
@@ -618,7 +635,6 @@ const Upgrade = () => {
 
             {/* --- HERO --- */}
             <section className={styles.hero}>
-                <p className={styles.heroEyebrow}>{t('Planes')}</p>
                 <h1 className={styles.heroTitle}>{t('Más IA, cuando la necesites')}</h1>
                 <p className={styles.heroSubtitle}>
                     {t('El contador es gratis para siempre. Un plan te da más fotos analizadas, más coach y voz en vivo.')}
@@ -629,6 +645,7 @@ const Upgrade = () => {
                         {t('Tienes {nombre} de cortesía. Si te suscribes, lo conservas cuando termine.', { nombre: tierDisplayName(userProfile.cortesia.plan, t) })}
                     </p>
                 )}
+                {pagaPorOtraVia && <p className={styles.otraViaNota} role="note">{avisoOtraVia}</p>}
             </section>
 
             {/* --- MENSUAL / ANUAL --- */}
@@ -654,37 +671,16 @@ const Upgrade = () => {
                 </div>
             </div>
 
-            {/* --- ACCESO RÁPIDO MÓVIL --- */}
-            <div className={styles.mobileTierNav} role="tablist" aria-label={t('Planes')}>
-                {PAGO.map((tier) => (
-                    <button
-                        key={tier}
-                        type="button"
-                        role="tab"
-                        aria-selected={activeMobileTier === tier}
-                        className={`${styles.mobileTierTab} ${activeMobileTier === tier ? styles.mobileTierTabActive : ''}`}
-                        onClick={() => scrollToMobileTier(tier, 'smooth')}
-                    >
-                        {tierDisplayName(tier, t)}
-                    </button>
-                ))}
-            </div>
-
             {/* --- TARJETAS --- [P1-PRICING-I18N] el `tier` que viaja al checkout es la clave cruda. */}
-            <div ref={plansGridRef} className={styles.plansGrid} onScroll={handlePlansScroll}>
-                {renderPlanCard('gratis', tierDisplayName('gratis', t), t('Plan Gratis'))}
-                {renderPlanCard('basic', tierDisplayName('basic', t), t('Suscripción {plan}', { plan: tierDisplayName('basic', t) }))}
-                {renderPlanCard('plus', tierDisplayName('plus', t), t('Suscripción {plan}', { plan: tierDisplayName('plus', t) }))}
-                {renderPlanCard('ultra', tierDisplayName('ultra', t), t('Suscripción {plan}', { plan: tierDisplayName('ultra', t) }))}
-            </div>
-
-            <div className={styles.mobileDots} aria-hidden="true">
-                {PAGO.map((tier) => (
-                    <span
-                        key={tier}
-                        className={`${styles.mobileDot} ${activeMobileTier === tier ? styles.mobileDotActive : ''}`}
-                    />
-                ))}
+            <div
+                className={styles.plansGrid}
+                {...(esMovil ? { role: 'radiogroup', 'aria-label': t('Elige tu plan') } : {})}
+            >
+                {/* [P1-PLAN-LOTE-1196 · 2026-11-28] Sin tarjeta Gratis: el contador gratis ya lo dicen el titular y «En todos
+                    los planes»; una tarjeta sin nada que comprar solo restaba sitio. */}
+                {renderPlanCard('basic', tierDisplayName('basic', t), ctaNombre('basic'))}
+                {renderPlanCard('plus', tierDisplayName('plus', t), ctaNombre('plus'))}
+                {renderPlanCard('ultra', tierDisplayName('ultra', t), ctaNombre('ultra'))}
             </div>
 
             {isNativeIap && (
@@ -704,42 +700,13 @@ const Upgrade = () => {
             <section className={styles.siempre} aria-labelledby="upgrade-siempre">
                 <div className={styles.siempreHead}>
                     <Gauge size={18} strokeWidth={2.25} aria-hidden="true" className={styles.siempreIcon} />
-                    <h2 id="upgrade-siempre" className={styles.siempreTitle}>{t('En todos los planes, también en Gratis')}</h2>
+                    <h2 id="upgrade-siempre" className={styles.siempreTitle}>{t('Gratis, con o sin plan')}</h2>
                 </div>
                 <ul className={styles.siempreList}>
                     {getSiempreIncluido().map((texto) => (
                         <li key={texto}><Check size={14} strokeWidth={2.5} aria-hidden="true" />{texto}</li>
                     ))}
                 </ul>
-            </section>
-
-            {/* --- TABLA (pantallas anchas) --- */}
-            <section className={`${styles.sectionWrapper} ${styles.sectionTable}`}>
-                <h2 className={styles.sectionTitle}>{t('Compara los planes')}</h2>
-                <div className={styles.tableWrapper}>
-                    <table className={styles.compTable}>
-                        <thead>
-                            <tr>
-                                <th>{t('Incluye')}</th>
-                                <th>{tierDisplayName('gratis', t)}</th>
-                                <th>{tierDisplayName('basic', t)}</th>
-                                <th className={styles.compTableCellHighlight}>{tierDisplayName('plus', t)}</th>
-                                <th>{tierDisplayName('ultra', t)}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {getFilasTabla().map((fila) => (
-                                <tr key={fila.nombre}>
-                                    <td className={styles.compTableFeatureName}>{fila.nombre}</td>
-                                    <CeldaTabla value={fila.valores.gratis} />
-                                    <CeldaTabla value={fila.valores.basic} />
-                                    <CeldaTabla value={fila.valores.plus} destacada />
-                                    <CeldaTabla value={fila.valores.ultra} />
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
             </section>
 
             {/* --- PREGUNTAS --- */}
@@ -773,6 +740,24 @@ const Upgrade = () => {
                 <a href="mailto:bioboros.support@gmail.com">{t('Soporte')}</a>
                 <span className={styles.footerNote}>{t('© 2026 {app} · Hecho en República Dominicana 🇩🇴', { app: BRAND })}</span>
             </footer>
+
+            {/* --- BARRA DEL TELÉFONO --- el plan elegido, su precio junto al botón (Apple 3.1.2) y el botón. */}
+            {esMovil && (
+                <div className={styles.barraElegir}>
+                    <div className={styles.barraResumen}>
+                        <span className={styles.barraPlan}>{tierDisplayName(tierElegido, t)}</span>
+                        <span className={styles.barraPrecio}>{precioDe(tierElegido)}</span>
+                    </div>
+                    <Button
+                        variant="primary"
+                        className={`${styles.planButton} ${styles.planButtonPrimary} ${styles.barraBoton}`}
+                        onClick={botonElegido.onClick}
+                        disabled={botonElegido.disabled}
+                    >
+                        {botonElegido.label}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 };

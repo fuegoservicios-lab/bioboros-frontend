@@ -127,6 +127,19 @@ export async function purchaseNativePlan(pkgInfo) {
     return { cancelled: false, sync };
 }
 
+/**
+ * [P1-PLAN-LOTE-1187 · 2026-11-27] Qué pasó al pulsar «Restaurar compras», comparando con el perfil de ANTES.
+ * «Se restauró» solo si de verdad cambió algo: decirlo con la suscripción ya activa es mentir (lo vio el dueño).
+ *   'restaurada' → Apple tiene una suscripción que la cuenta no reflejaba (otro plan u otro proveedor);
+ *   'ya_activa'  → ya estaba activa con ese plan: no había nada que restaurar;
+ *   'ninguna'    → Apple no tiene ninguna activa en ese Apple ID.
+ */
+export function resultadoDeRestaurar(antes, sync) {
+    if (!sync?.active) return 'ninguna';
+    const mismoPlan = String(antes?.tier || '') === String(sync.plan_tier || '');
+    return antes?.provider === 'apple' && mismoPlan ? 'ya_activa' : 'restaurada';
+}
+
 export async function restoreNativePurchases() {
     const { Purchases } = await _loadPurchases();
     await Purchases.restorePurchases();

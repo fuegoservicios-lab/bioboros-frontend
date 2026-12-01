@@ -40,6 +40,9 @@
 
 .text { background: transparent; color: var(--primary); }
 .text:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+/* [P1-PLAN-LOTE-1196 · 2026-11-28] A ancho completo («Ahora no» bajo el botón principal) el fondo del hover pintaba un
+   segundo botón pegado al primero. Ahí la respuesta es el TEXTO, no un bloque. */
+.text.block:hover:not(:disabled) { background: transparent; color: var(--text-main); }
 
 .danger { background: var(--danger-fill); color: #FFFFFF; }
 .danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-fill) 85%, #000000); }

@@ -1,6 +1,10 @@
 import { getBackendToken } from '../authClient';
 import { safeLocalStorageGet } from '../utils/safeLocalStorage';
 import { sessionRequestGeneration, shouldSignalSessionExpiry } from '../utils/accountDeletionSession';
+import { nativeIapAvailable } from './platform';
+// [P1-PLAN-LOTE-1189] El binario que vende con Apple lo avisa: el servidor le da límites reales, no la cuota gratis
+// de iPhone (`backend/ios_free.py`). Constante y no literal: la guarda de la marca horneada confunde `set('…')` con una clave de t().
+const CABECERA_COMPRAS_NATIVAS = 'X-Bioboros-IAP';
 
 // [P1-PLAN-LOTE-844] El permiso para la IA de terceros entra en el cliente por GANCHOS que registra el propio módulo
 // del permiso (`consent/consentimientoIA`) al cargarse —lo carga el host de la hoja, montado en la raíz de la app—.
@@ -199,6 +203,12 @@ const _fetchWithAuthUnaVez = async (url: string, options: ApiRequestOptions = {}
     // colar una llamada a la IA de alguien que lo retiró en otro dispositivo. El gancho decide el resto (solo hacia
     // nuestra API, solo con permiso vigente del invitado actual).
     if (!token && !_mfSession) _ia?.cabecera(url, headers);
+    // [P1-PLAN-LOTE-1189 · 2026-11-27] La app que PUEDE vender (plugin de compras de Apple, desde la 1.0.4) lo dice:
+    // el servidor le aplica los límites reales de su plan, con «Ver planes» al tope. Sin la cabecera (binarios viejos
+    // sin compras) mantiene la cuota gratis de iPhone (`ios_free.ambito_de`). Va en `allow_headers` de CORS.
+    try {
+        if (nativeIapAvailable()) headers.set(CABECERA_COMPRAS_NATIVAS, '1');
+    } catch { /* sin Capacitor: web, nada que avisar */ }
 
     // Envolvemos cualquier ruta relativa (ej. "/api/analyze") con API_BASE
     const finalUrl = url.startsWith('http') ? url : api(url);

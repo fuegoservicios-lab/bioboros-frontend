@@ -2393,3 +2393,40 @@
         color: var(--text-muted);
     }
 }
+
+/* [P1-PLAN-LOTE-1196 · 2026-11-28] «Se siente estrecho» (Suscripción, Alergias y dieta, General en el teléfono). Dentro
+   de la ventana el contenido llevaba DOS márgenes laterales sumados: el del cuerpo (10-12 px) y el de cada sección
+   (16-20 px), y encima las tarjetas su propio relleno — 26 px por lado antes de llegar a la primera tarjeta. Ahora UN
+   margen, 16 px, el de la app; la sección conserva solo el aire vertical. Dos clases + `.section` (0-3-0) para ganar a
+   los `.section` de los `@media` de arriba, que van después en el desempate.
+   Y el título que repetía la cabecera («Alergias y dieta» bajo «Alergias y dieta») se oculta aquí: la cabecera ya lo
+   dice. En PC se queda, porque allí la cabecera dice «Configuración». */
+@media (max-width: 768px) {
+    .wrapper.inDialog {
+        --settings-pad-x: 1rem;
+    }
+
+    .wrapper.inDialog .section {
+        padding: 1.25rem 0;
+    }
+
+    .wrapper.inDialog .section:first-child {
+        padding-top: 0.5rem;
+    }
+
+    .wrapper.inDialog .tituloRepiteCabecera {
+        display: none;
+    }
+
+    /* [1196] «Supera los bordes» (iPhone): la columna única era `1fr`, cuyo MÍNIMO es el contenido, y la línea
+       «correo · plan» de la tarjeta de perfil no parte (nowrap): la columna crecía hasta ese texto y todo se salía
+       por la derecha en vez de recortarlo con «…». `minmax(0, 1fr)` + `min-width: 0` atan la columna a la pantalla. */
+    .wrapper .layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wrapper .sidebar,
+    .wrapper .contentPanel {
+        min-width: 0;
+    }
+}

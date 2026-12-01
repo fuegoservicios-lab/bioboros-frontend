@@ -52,6 +52,13 @@ export function nativeHttpGet(options) {
     return CapacitorHttp.get(options);
 }
 
+// [P1-PLAN-LOTE-1201] POST por la pila nativa: el envío del código de acceso (authClient.sendEmailOtp). Desde el
+// WebView de iOS el fetch sale con `Origin: capacitor://localhost` y Neon Auth lo rechaza (403 INVALID_ORIGIN), y
+// su lista de orígenes de confianza solo admite http/https, así que no se puede añadir.
+export function nativeHttpPost(options) {
+    return CapacitorHttp.post(options);
+}
+
 // [P1-PLAN-LOTE-133] ¿Este BINARIO trae el plugin nativo `name`? El JS llega por OTA a binarios anteriores al plugin:
 // quien lo use pregunta aquí antes de importarlo (los avisos locales muestran «Actualiza la app…» en vez de romperse).
 export function nativePluginAvailable(name) {

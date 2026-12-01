@@ -176,7 +176,7 @@ describe('[P1-PLAN-LOTE-73] una elección a mano se respeta', () => {
         conversacionDeAyer();
         vi.setSystemTime(local(17, 10, 0));
         pintar();                                                   // la regla abre el chat de hoy, en blanco
-        const entrada = await screen.findByText('Cena', {}, { timeout: 10000 });
+        const entrada = await screen.findByTitle('Cena', {}, { timeout: 10000 });
         await act(async () => { entrada.closest('button').click(); });
         expect(await screen.findByText(TEXTO_DE_AYER, {}, { timeout: 10000 })).toBeInTheDocument();
         // [P1-PLAN-LOTE-226] Conserva SU día (antes se anotaba hoy y «Nuevo chat» quedaba bloqueado sin salida);
@@ -222,7 +222,7 @@ describe('[P1-PLAN-LOTE-76] «Nuevo chat» bloqueado mientras el chat abierto es
         conversacionDeAyer();
         vi.setSystemTime(local(17, 10, 0));
         pintar();                                                   // la regla abre el chat de hoy
-        await screen.findByText('Cena', {}, { timeout: 10000 });
+        await screen.findByTitle('Cena', {}, { timeout: 10000 });
         const boton = screen.getAllByText('Nuevo chat')[0].closest('button');
         expect(boton).toBeDisabled();
         expect(boton.getAttribute('title')).toBe('El chat se renueva solo cada día a las 4:00 AM, si no estás escribiendo.');

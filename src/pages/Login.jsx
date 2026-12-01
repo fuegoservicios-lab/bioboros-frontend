@@ -3,7 +3,7 @@ import { appleSignInEnabled, appleSignInNativo, googleSignInNativo, googleSignIn
 import { apexUrl } from '../config/site';
 import { authClient, sendEmailOtp } from '../authClient';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { ArrowRight, ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
+import { ArrowRight, ArrowLeft, AlertCircle, Loader2, MailCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAssessment } from '../context/AssessmentContext';
 // [P1-OTP-FIRST-PARTY · 2026-07-03] la verificación del código emite sesión first-party
@@ -15,6 +15,7 @@ import { pedirTokenDeGoogle } from '../utils/googleSignInAndroid';
 import { marcarInicioGoogle } from '../utils/cuentasDelDispositivo';
 import { humanizeAuthError } from '../utils/authErrors';
 import { loadPendingOtp, savePendingOtp, clearPendingOtp } from '../utils/otpPendiente';
+import { clearOAuthReturnTo } from '../utils/oauthReturnTo';
 import PlanShowcase from '../components/auth/PlanShowcase';
 // [P1-PLAN-LOTE-144] la ilustración hero del móvil, ahora animada, vive en su fichero
 import HeroIllustration from '../components/auth/HeroIllustration';
@@ -22,6 +23,7 @@ import './Login.css';
 import Wordmark from '../components/common/Wordmark';
 import { useI18n } from '../i18n';
 import LocaleSwitcher from '../components/common/LocaleSwitcher';
+import { MODO_INVITADO_ABIERTO } from '../config/invitado';   // [P1-PLAN-LOTE-1195] «Probar sin cuenta», cerrado en beta
 
 // [P1-EMAIL-OTP · 2026-06-21] Login SIN contraseña: un solo flujo correo → código.
 // [P3-LOGIN-EDITORIAL · 2026-06-29] Rediseño editorial oscuro de dos paneles (form +
@@ -102,6 +104,8 @@ const Login = ({ embedded = false }) => {
         return Math.max(0, RESEND_COOLDOWN_S - transcurrido);
     });
     const codeInputRef = useRef(null);
+    // [P1-PLAN-LOTE-1195] las casillas marcan dónde va el siguiente dígito solo con el campo enfocado
+    const [codigoEnfocado, setCodigoEnfocado] = useState(false);
 
     useEffect(() => {
         // Embebido, `location` es la del Dashboard: su `state` no es nuestro.
@@ -219,6 +223,7 @@ const Login = ({ embedded = false }) => {
         }
         // Verificado: el código en vuelo ya no sirve para nada.
         clearPendingOtp();
+        clearOAuthReturnTo();
         // [P0-LOGIN-SESSION-PROPAGATE · 2026-06-18] Recarga COMPLETA para que el provider
         // remonte y resuelva la sesión (Neon si su cookie llegó; first-party si no).
         window.location.assign('/');
@@ -232,7 +237,8 @@ const Login = ({ embedded = false }) => {
 
     // Auto-envío al alcanzar la longitud del código. `enviarCodigo` ya es reentrante-seguro.
     const handleCodeChange = (e) => {
-        const v = e.target.value.replace(/\D/g, '');
+        // [P1-PLAN-LOTE-1195] solo dígitos y como mucho OTP_LENGTH: pegar «123 456» o «Tu código: 123456» también vale
+        const v = e.target.value.replace(/\D/g, '').slice(0, OTP_LENGTH);
         setCode(v);
         if (v.length === OTP_LENGTH) {
             setError(null);
@@ -322,6 +328,7 @@ const Login = ({ embedded = false }) => {
         // (carrera que obligaba a pulsar "Continuar con Google" una 2ª vez). sessionStorage
         // sobrevive el round-trip app→Google→app (mismo origen, misma pestaña).
         try { sessionStorage.setItem('mf_oauth_pending', '1'); } catch { /* noop */ }
+        clearOAuthReturnTo();
         // [P1-PLAN-LOTE-97 · 2026-09-18] Google no pregunta qué cuenta usar (lote 96): al volver, si trae una cuenta que
         // este dispositivo no conocía mientras conocía otra, `AvisoCuentaGoogle` pregunta «¿Es la cuenta que querías?».
         if (provider === 'google') marcarInicioGoogle();
@@ -487,7 +494,8 @@ const Login = ({ embedded = false }) => {
                         </p>
                     </form>
 
-                    {!embedded && (
+                    {/* [P1-PLAN-LOTE-1195] cerrado mientras el generador de planes está en beta (config/invitado.js) */}
+                    {!embedded && MODO_INVITADO_ABIERTO && (
                         <>
                             <button type="button" className="mf-btn mf-btn--ghost" onClick={handleGuest} disabled={guestLoading}>
                                 {guestLoading ? t('Entrando…') : t('Probar sin cuenta')}
@@ -499,29 +507,56 @@ const Login = ({ embedded = false }) => {
                     )}
                 </>
             ) : (
-                <form className="mf-card" onSubmit={handleCodeSubmit}>
-                    <p className="mf-code-hint">
-                        {t('Te enviamos un código a')} <strong>{email.trim()}</strong>.
-                    </p>
+                <form className="mf-card mf-card--codigo" onSubmit={handleCodeSubmit}>
+                    {/* [P1-PLAN-LOTE-1195 · 2026-11-28] «le falta pulir» (el dueño): una cabecera que dice qué hacer y el
+                        código en SEIS casillas. Detrás hay UN solo campo de verdad (el que lee el autocompletado del
+                        sistema, «Desde Mail/Mensajes», y el que recibe un pegado entero); las casillas solo lo pintan. */}
+                    <div className="mf-code-head">
+                        <span className="mf-code-icon" aria-hidden="true"><MailCheck size={22} strokeWidth={2} /></span>
+                        <h2 className="mf-code-title">{t('Revisa tu correo')}</h2>
+                        <p className="mf-code-hint">
+                            {t('Te enviamos un código a')} <strong>{email.trim()}</strong>.
+                        </p>
+                    </div>
 
-                    <input
-                        id="login-code"
-                        ref={codeInputRef}
-                        className="mf-input mf-input--code"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        required
-                        value={code}
-                        onChange={handleCodeChange}
-                        enterKeyHint="go"
-                        placeholder="123456"
-                        aria-label={t('Código de verificación')}
-                        // [P2-13] liga el error al campo para lectores de pantalla.
-                        aria-invalid={!!error}
-                        aria-describedby={error ? 'login-error' : undefined}
-                        maxLength={8}
-                    />
+                    <div
+                        className="mf-otp"
+                        data-error={error ? 'true' : undefined}
+                        data-cargando={loading ? 'true' : undefined}
+                        onClick={() => codeInputRef.current?.focus()}
+                    >
+                        <input
+                            id="login-code"
+                            ref={codeInputRef}
+                            className="mf-otp__input"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            required
+                            value={code}
+                            onChange={handleCodeChange}
+                            onFocus={() => setCodigoEnfocado(true)}
+                            onBlur={() => setCodigoEnfocado(false)}
+                            enterKeyHint="go"
+                            aria-label={t('Código de verificación')}
+                            // [P2-13] liga el error al campo para lectores de pantalla.
+                            aria-invalid={!!error}
+                            aria-describedby={error ? 'login-error' : undefined}
+                            maxLength={8}
+                        />
+                        <div className="mf-otp__casillas" aria-hidden="true">
+                            {Array.from({ length: OTP_LENGTH }, (_, i) => (
+                                <span
+                                    key={i}
+                                    className="mf-otp__casilla"
+                                    data-llena={code[i] ? 'true' : undefined}
+                                    data-activa={codigoEnfocado && i === Math.min(code.length, OTP_LENGTH - 1) ? 'true' : undefined}
+                                >
+                                    {code[i] || ''}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
 
                     {avisoError}
 

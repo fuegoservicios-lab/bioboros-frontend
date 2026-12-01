@@ -19,6 +19,7 @@ import { capturarMicrofonoDeVoz } from '../utils/capturaMicrofono';
 import { prepararConexionVoz } from '../utils/prepararConexionVoz';
 import { avisarFalloDeVozEnVivo } from '../utils/diagnosticoVoz';
 import { getBiologicalDateStr } from '../utils/diaBiologico';
+import { avisarTope } from '../utils/topes';   // [P1-PLAN-LOTE-1189]
 
 export const LIVE_SONDEO_MS = 2000;
 
@@ -200,6 +201,7 @@ export function useConversacionLive({ sessionId, locale = 'es-DO', alNovedad, al
             const d = await r.json().catch(() => ({}));
             if (!r.ok || !d?.sdp) {
                 if (d?.motivo === 'presupuesto' || d?.motivo === 'tope_voz_mes' || d?.motivo === 'tope_mes_usd') setDisponible(false);
+                if (d?.motivo === 'tope_voz_mes' || d?.motivo === 'tope_mes_usd') avisarTope({ codigo: d.motivo });   // [P1-PLAN-LOTE-1189]
                 throw Object.assign(new Error('sesion'), { motivo: r.status === 428 ? 'permiso' : d?.motivo });
             }
             if (conexionRef.current !== c || !abiertoRef.current) {

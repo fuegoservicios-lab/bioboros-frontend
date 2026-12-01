@@ -122,6 +122,8 @@ const DZ_STYLES = `
 /* Modal */
 .mf-dz-mtitle { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 0.7rem; color: var(--text-main); font-family: var(--font-heading, inherit); }
 .mf-dz-mtext { color: var(--text-muted); font-size: 0.93rem; line-height: 1.6; margin: 0 0 1.4rem; }
+.mf-dz-apple { margin-top: -0.6rem; color: var(--text-main); }
+.mf-dz-apple a { color: inherit; text-decoration: underline; }
 .mf-dz-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.5rem; }
 .mf-dz-input {
     width: 100%; box-sizing: border-box; padding: 0.8rem 0.95rem;
@@ -143,7 +145,10 @@ const DZ_STYLES = `
 export default function DeleteAccountSection() {
     const t = useT();
     const navigate = useNavigate();
-    const { resetApp, resetForNewAssessment, session } = useAssessment();
+    const { resetApp, resetForNewAssessment, session, userProfile } = useAssessment();
+    // [P1-RC-DELETE-APPLE · 2026-11-27] Una suscripción de Apple NO la podemos cancelar desde el servidor (PayPal sí):
+    // borrar la cuenta la dejaría cobrando. Apple pide decirlo (5.1.1(v)) y la frase de abajo prometía lo contrario.
+    const esSuscripcionApple = userProfile?.subscription_provider === 'apple';
     const [showModal, setShowModal] = useState(false);
     const [confirmText, setConfirmText] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
@@ -280,6 +285,12 @@ export default function DeleteAccountSection() {
                 <p className="mf-dz-mtext">
                     {t('Esta acción es')} <strong>{t('permanente')}</strong>{t('. Se borrarán tu plan, tu progreso, tu nevera y todos tus datos, y se cancelará cualquier suscripción activa. No se puede deshacer.')}
                 </p>
+                {esSuscripcionApple && (
+                    <p className="mf-dz-mtext mf-dz-apple">
+                        {t('Tu suscripción se paga con Apple y no se cancela al borrar la cuenta. Cancélala antes en Ajustes del iPhone → tu nombre → Suscripciones.')}{' '}
+                        <a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener noreferrer">{t('Gestionar suscripciones')}</a>
+                    </p>
+                )}
                 <label className="mf-dz-label" htmlFor="mf-dz-confirm">
                     {/* La palabra va interpolado, no dentro de la frase: es la variable
                         EXACTA que compara `ready` (y el placeholder del campo). Si viajara

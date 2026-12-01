@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import VerificadoresPage from '../pages/VerificadoresPage';
+import AdminLoginPage from '../pages/AdminLoginPage';
 import AdminCuentasLista from '../pages/AdminCuentasLista';
 import ProtectedRoute from '../components/layout/ProtectedRoute';
 import { fecha, hora } from '../utils/adminCuentas';
@@ -34,8 +35,9 @@ vi.mock('../context/AssessmentContext', () => ({
 }));
 
 import { fetchWithAuth } from '../config/api';
-import { sendEmailOtp } from '../authClient';
+import { authClient, sendEmailOtp } from '../authClient';
 import { verifyEmailOtpFirstParty } from '../utils/firstPartySession';
+import { useAssessment } from '../context/AssessmentContext';
 
 const jsonRes = (body, status = 200) => ({
     ok: status >= 200 && status < 300,
@@ -53,25 +55,35 @@ describe('Portal /verificadores, redirección de /admin y chip Verificador Andro
 
     beforeEach(() => {
         vi.clearAllMocks();
+        sessionStorage.clear();
         globalThis.fetch = vi.fn();
+        useAssessment.mockReturnValue({
+            session: null,
+            loadingAuth: false,
+            loadingData: false,
+            loadingProfile: false,
+            userProfile: null,
+            planData: null,
+            isGuest: false,
+        });
     });
 
     afterEach(() => {
         globalThis.fetch = fetchOriginal;
     });
 
-    it('redirige /admin sin sesión al login interno /verificadores?acceso=admin y no al /login público', () => {
+    it('redirige /admin sin sesión al login interno /admin/acceso y no al /login público', () => {
         render(
             <MemoryRouter initialEntries={['/admin']}>
                 <Routes>
                     <Route path="/admin" element={<ProtectedRoute><p>ADMIN</p></ProtectedRoute>} />
-                    <Route path="/verificadores" element={<DestinoProbe />} />
+                    <Route path="/admin/acceso" element={<DestinoProbe />} />
                     <Route path="/login" element={<p>LOGIN_PUBLICO</p>} />
                 </Routes>
             </MemoryRouter>,
         );
 
-        expect(screen.getByText('DESTINO:/verificadores?acceso=admin')).toBeInTheDocument();
+        expect(screen.getByText('DESTINO:/admin/acceso')).toBeInTheDocument();
         expect(screen.queryByText('LOGIN_PUBLICO')).not.toBeInTheDocument();
     });
 
@@ -130,23 +142,64 @@ describe('Portal /verificadores, redirección de /admin y chip Verificador Andro
         expect(screen.queryByText(/gasto/i)).not.toBeInTheDocument();
     });
 
-    it('en la pestaña Administrador permite login minimalista con Google o código OTP por correo', async () => {
-        globalThis.fetch.mockResolvedValueOnce(jsonRes({ autenticado: false, usuario: null, configurado: false }));
+    it('redirige enlaces viejos /verificadores?acceso=admin a /admin/acceso y separa la pantalla de admin con retorno directo a /admin', async () => {
+        render(
+            <MemoryRouter initialEntries={['/verificadores?acceso=admin']}>
+                <Routes>
+                    <Route path="/verificadores" element={<VerificadoresPage />} />
+                    <Route path="/admin/acceso" element={<DestinoProbe />} />
+                </Routes>
+            </MemoryRouter>,
+        );
+        expect(screen.getByText('DESTINO:/admin/acceso')).toBeInTheDocument();
+
+        authClient.auth.signInWithOAuth.mockResolvedValueOnce({ error: null });
         sendEmailOtp.mockResolvedValueOnce({ error: null });
         verifyEmailOtpFirstParty.mockResolvedValueOnce({ error: null });
 
         render(
-            <MemoryRouter initialEntries={['/verificadores?acceso=admin']}>
-                <VerificadoresPage />
+            <MemoryRouter initialEntries={['/admin/acceso']}>
+                <AdminLoginPage />
             </MemoryRouter>,
         );
 
-        await waitFor(() => expect(screen.getByRole('button', { name: /Continuar con Google/i })).toBeInTheDocument());
+        expect(screen.queryByRole('tab', { name: 'Colaborador' })).not.toBeInTheDocument();
+        const btnGoogle = await screen.findByRole('button', { name: /Continuar con Google/i });
+        fireEvent.click(btnGoogle);
+        await waitFor(() => expect(authClient.auth.signInWithOAuth).toHaveBeenCalledWith({
+            provider: 'google',
+            options: { redirectTo: `${window.location.origin}/admin` },
+        }));
+        expect(sessionStorage.getItem('mf_oauth_return_to')).toBe('/admin');
+
         fireEvent.change(screen.getByLabelText('Correo de administrador'), { target: { value: 'admin@bioboros.com' } });
         fireEvent.submit(screen.getByRole('button', { name: 'Enviar código' }).closest('form'));
 
         await waitFor(() => expect(sendEmailOtp).toHaveBeenCalledWith('admin@bioboros.com'));
         await waitFor(() => expect(screen.getByLabelText('Código de verificación')).toBeInTheDocument());
+    });
+
+    it('si ya hay sesión activa en /admin/acceso envía directo a /admin', () => {
+        useAssessment.mockReturnValue({
+            session: { user: { id: 'admin-1' } },
+            loadingAuth: false,
+            loadingData: false,
+            loadingProfile: false,
+            userProfile: null,
+            planData: null,
+            isGuest: false,
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/admin/acceso']}>
+                <Routes>
+                    <Route path="/admin/acceso" element={<AdminLoginPage />} />
+                    <Route path="/admin" element={<DestinoProbe />} />
+                </Routes>
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByText('DESTINO:/admin')).toBeInTheDocument();
     });
 
     it('muestra el filtro Verificadores Android, el chip y el progreso Google Play en AdminCuentasLista', async () => {
@@ -203,7 +256,12 @@ describe('Portal /verificadores, redirección de /admin y chip Verificador Andro
         expect(screen.getByText('Días activos continuos')).toBeInTheDocument();
         expect(screen.getByText('5 de 14 seguidos')).toBeInTheDocument();
         expect(screen.getByText('Google Play: 10 / 12 verificadores Android')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Link del panel' })).toBeInTheDocument();
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        fireEvent.click(screen.getByRole('button', { name: 'Link del panel' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/admin`));
+        fireEvent.click(screen.getByRole('button', { name: 'Link verificadores' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/verificadores`));
 
         const celdaUltimoUso = screen.getByText('android@gmail.com').closest('tr')?.querySelector('td[data-etiqueta="Último uso"]');
         expect(celdaUltimoUso).toBeTruthy();

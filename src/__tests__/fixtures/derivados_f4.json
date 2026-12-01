@@ -1,0 +1,148 @@
+{
+ "_doc": "[P1-PLAN-LOTE-1209 · F4] Caso compartido: backend nutrient_derivatives / diary_micros.resumen_derivados y frontend microsShared.resumirDerivados deben dar lo mismo. Lo genera el agente del lote 1209; lo vigilan test_p1_plan_lote_1209_base_alimentos_f4.py y lote1209.derivados.test.jsx.",
+ "meals": [
+  {
+   "meal_name": "Almuerzo",
+   "micros": {
+    "derivados": {
+     "total": 3,
+     "hierro": {
+      "hemo": 0.6400000000000001,
+      "no_hemo": 1.26,
+      "known": 2
+     },
+     "pral": {
+      "meq": 24.863999999999997,
+      "known": 2
+     },
+     "proteina": {
+      "total_g": 50.8,
+      "con_aa_g": 46.5,
+      "known": 1,
+      "aa": {
+       "histidina": 0.9,
+       "isoleucina": 1.5,
+       "leucina": 2.6,
+       "lisina": 2.9,
+       "azufrados": 1.3,
+       "aromaticos": 2.4000000000000004,
+       "treonina": 1.4,
+       "triptofano": 0.38,
+       "valina": 1.6
+      }
+     },
+     "omega": {
+      "n6": 0.9,
+      "n3": 0.05,
+      "known": 1
+     },
+     "colina": {
+      "mg": 120.0,
+      "known": 1
+     }
+    }
+   }
+  },
+  {
+   "meal_name": "Cena",
+   "micros": {
+    "derivados": {
+     "total": 2,
+     "hierro": {
+      "hemo": 0.0,
+      "no_hemo": 9.3,
+      "known": 2
+     },
+     "pral": {
+      "meq": 3.583,
+      "known": 2
+     },
+     "proteina": {
+      "total_g": 33.6,
+      "con_aa_g": 18.0,
+      "known": 1,
+      "aa": {
+       "histidina": 0.7,
+       "isoleucina": 1.1,
+       "leucina": 1.8,
+       "lisina": 1.7,
+       "azufrados": 0.30000000000000004,
+       "aromaticos": 1.9,
+       "treonina": 0.9,
+       "triptofano": 0.2,
+       "valina": 1.2
+      }
+     },
+     "omega": {
+      "n6": 4.5,
+      "n3": 0.6599999999999999,
+      "known": 2
+     },
+     "colina": {
+      "mg": 65.0,
+      "known": 1
+     }
+    }
+   }
+  },
+  {
+   "meal_name": "Foto",
+   "micros": null
+  }
+ ],
+ "esperado": {
+  "version": "f4-2026-11-28",
+  "estimado": true,
+  "hierro": {
+   "hemo_mg": 0.64,
+   "no_hemo_mg": 10.56,
+   "hemo_pct": 5.7,
+   "known": 4,
+   "total": 5,
+   "status": "partial"
+  },
+  "pral": {
+   "meq": 28.4,
+   "known": 4,
+   "total": 5,
+   "status": "partial"
+  },
+  "omega": {
+   "n6_g": 5.4,
+   "n3_g": 0.71,
+   "ratio": 7.6,
+   "known": 3,
+   "total": 5,
+   "status": "partial"
+  },
+  "proteina": {
+   "puntuacion": 1.11,
+   "limitante": null,
+   "por_aa": {
+    "histidina": 1.65,
+    "isoleucina": 1.34,
+    "leucina": 1.16,
+    "lisina": 1.58,
+    "azufrados": 1.13,
+    "aromaticos": 1.75,
+    "treonina": 1.55,
+    "triptofano": 1.5,
+    "valina": 1.11
+   },
+   "proteina_con_datos_pct": 76.4,
+   "known": 2,
+   "total": 5,
+   "status": "partial"
+  },
+  "colina": {
+   "mg": 185.0,
+   "known": 2,
+   "total": 5,
+   "status": "partial"
+  },
+  "comidas": {
+   "con_datos": 2,
+   "total": 3
+  }
+ }
+}

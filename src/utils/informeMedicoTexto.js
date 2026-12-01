@@ -7,6 +7,10 @@ const nutrientes = (t) => ({
     vit_c: t('Vitamina C'), vit_a: t('Vitamina A'), vit_d: t('Vitamina D'), magnesium: t('Magnesio'), zinc: t('Zinc'),
     b12: t('Vitamina B12'), folate: t('Folato'), vit_e: t('Vitamina E'), vit_k: t('Vitamina K'), selenium: t('Selenio'),
     vit_b6: t('Vitamina B6'), iodine: t('Yodo'),
+    // [P1-PLAN-LOTE-1207 · F3] los del panel ampliado con referencia (diary_nutrients.EXTENDED_REFERENCES)
+    phosphorus: t('Fósforo'), copper: t('Cobre'), manganese: t('Manganeso'), thiamin: t('Tiamina (B1)'),
+    riboflavin: t('Riboflavina (B2)'), niacin: t('Niacina (B3)'), pantothenic_acid: t('Ácido pantoténico (B5)'),
+    choline: t('Colina'),
 });
 const objetivos = (t) => ({
     lose_fat: t('Perder grasa'), gain_muscle: t('Ganar músculo'), maintenance: t('Mantener el peso'),

@@ -1,8 +1,11 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Plus, Loader2, Ghost, Trash2, ArrowLeft } from 'lucide-react';
-import { formatDate, useT } from '../../i18n';
+import estilosBarra from './HistorialEnBarra.module.css';
+import { useT } from '../../i18n';
 import CuentaRegresivaChat from './CuentaRegresivaChat';
 import { nuevoChatBloqueado, diaAlElegir } from '../../utils/chatSessionDay';
+import { diaDelChat } from '../../utils/fechaDelChat';
 
 // [P1-PLAN-LOTE-1055 · 2026-11-17] Memorizado: el chat se vuelve a pintar en CADA tecla y en cada trozo de la respuesta, y
 // esta lista (oculta casi siempre en el teléfono) se repintaba entera con él — con un `formatDate` por chat. Medido en el
@@ -36,17 +39,22 @@ const SidebarRecientesBase = ({
     // bloqueado): antes elegir un chat viejo lo volvía «el de hoy» y no había salida hasta medianoche.
     const volverAHoy = chatDeOtroDia && typeof onVolverAHoy === 'function';
     const bloqueado = !volverAHoy && nuevoChatBloqueado(currentSessionId);
-    return (
+    // [P1-PLAN-LOTE-1193 · 2026-11-28] En PC el historial NO empuja el chat: gira y ocupa el hueco de la barra lateral
+    // (que gira a la vez y se esconde, `html[data-historial-coach]`). Vive en <body> para que ningún antepasado con
+    // transform le cambie el `position: fixed`. En el teléfono sigue siendo el cajón de siempre.
+    const enBarra = !isMobile;
+    const panel = (
         <div
             ref={sidebarRef}
             id="agent-history-drawer"
-            className="agent-sidebar"
+            className={enBarra ? `agent-sidebar ${estilosBarra.enBarra}` : 'agent-sidebar'}
+            data-abierto={enBarra && showSidebar ? 'true' : undefined}
             role={isMobile && showSidebar ? 'dialog' : undefined}
             aria-modal={isMobile && showSidebar ? 'true' : undefined}
             aria-label={isMobile && showSidebar ? t('Historial de chats') : undefined}
             aria-hidden={!showSidebar}
             inert={!showSidebar ? '' : undefined}
-            style={{
+            style={enBarra ? undefined : {
             width: showSidebar ? '320px' : '0px',
             maxWidth: showSidebar ? '85vw' : '0px',
             borderRight: showSidebar ? '1px solid var(--border)' : 'none',
@@ -60,6 +68,15 @@ const SidebarRecientesBase = ({
         >
             {/* [P3-SIDEBAR-LOADBAR-FULL · 2026-06-19] Keyframe del shimmer de la barra de carga (full-width). */}
             <style>{'@keyframes sbLoadShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}'}</style>
+            {/* [P1-PLAN-LOTE-1193] en PC, la cabecera ocupa el sitio del logotipo de la barra.
+                [1196] Sin X: el botón del reloj del chat abre Y cierra (eran dos botones haciendo lo mismo). */}
+            {enBarra && (
+                <div className={estilosBarra.cabecera}>
+                    <h2 className={estilosBarra.titulo}>{t('Historial de chats')}</h2>
+                    {/* [1196] cuánto le queda antes de cerrarse solo: la mueve `useCierreSolo` */}
+                    <span className={estilosBarra.reloj} aria-hidden="true"><span className={estilosBarra.relojBarra} data-barra-cierre="" /></span>
+                </div>
+            )}
             {/* [P1-PLAN-LOTE-73 · 2026-09-16] Bajo el botón, la cuenta regresiva del chat del día. El bloque
                 conserva sus 84 px (0.75rem + 2.75rem + 0.25rem + 1rem + 0.5rem): la barra de scroll del hilo
                 arranca a esa altura (P2-CHAT-SCROLLBAR-TWINS). */}
@@ -145,19 +162,8 @@ const SidebarRecientesBase = ({
                 ) : (
                     groupedSessions.map(group => (
                         <div key={group.id}>
-                            {group.label && (
-                                <div style={{
-                                    padding: isMobile ? '0.5rem 1rem 0.25rem' : '0.6rem 0.75rem 0.3rem',
-                                    fontSize: isMobile ? '0.75rem' : '0.7rem',
-                                    fontWeight: 600,
-                                    color: 'var(--text-muted)',
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.06em',
-                                    marginTop: '0.5rem'
-                                }}>
-                                    {group.label}
-                                </div>
-                            )}
+                            {/* [P1-PLAN-LOTE-1194 · 2026-11-28] Sin rótulo de grupo («Esta semana», «Últimos 30 días»):
+                                cada fila dice su fecha y hora, que es lo útil (el dueño). */}
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                 {group.items.map(s => {
                                     // [P1-I18N-CHAT-TITULOS-SERVIDOR · 2026-08-22] Los rótulos
@@ -186,12 +192,9 @@ const SidebarRecientesBase = ({
 
                                     const dateStr = s.last_activity || s.created_at;
                                     const dateObj = dateStr ? new Date(dateStr) : null;
-                                    // [P1-PLAN-LOTE-1175 · 2026-11-27] En PC, con «Hoy» y «Ayer» como grupos, la fecha
-                                    // repetía el rótulo: solo se pinta en los grupos más viejos, y a la derecha.
-                                    const fechaRedundante = !isMobile && (group.id === 'hoy' || group.id === 'ayer');
-                                    const formattedDate = dateObj && !isNaN(dateObj) && !fechaRedundante
-                                        ? formatDate(dateObj, { day: 'numeric', month: 'short' }).replace('.', '')
-                                        : '';
+                                    // [P1-PLAN-LOTE-1196 · 2026-11-28] La fila ES la fecha (el dueño identifica los chats por
+                                    // el día): «Jueves, 26 nov» y, pequeña a la derecha, la hora. El título queda de tooltip.
+                                    const { dia, hora } = diaDelChat(dateObj, t);
                                     const cargando = (isLoading && currentSessionId === s.id) || s.title === 'Generando título...';
                                     const abierto = currentSessionId === s.id;
 
@@ -212,11 +215,12 @@ const SidebarRecientesBase = ({
                                                 if (isLoading && currentSessionId !== s.id) return;
                                                 // [P1-PLAN-LOTE-226] con SU día: un chat viejo no pasa a ser el de hoy
                                                 setCurrentSessionId(s.id, diaAlElegir(s));
-                                                if (window.innerWidth <= 768) {
-                                                    setShowSidebar(false);
-                                                }
+                                                // [P1-PLAN-LOTE-1193] elegido el chat, el historial vuelve a su sitio (también en PC)
+                                                setShowSidebar(false);
                                             }}
                                             aria-current={currentSessionId === s.id ? 'true' : undefined}
+                                            // [1196] la fila se VE como fecha; el lector de pantalla oye también de qué fue
+                                            aria-label={dia ? `${dia}, ${hora} · ${originalTitle}` : undefined}
                                             style={{
                                                 // [SIDEBAR-RECIENTES-DARK · 2026-06-16] Estado
                                                 // seleccionado theme-aware (antes #eef2ff/#4F46E5
@@ -232,8 +236,10 @@ const SidebarRecientesBase = ({
                                                 // y se veía "cortado" aunque fuera width:100%.
                                                 // [P1-PLAN-LOTE-1175] PC: fila de UNA línea, compacta, como las listas de
                                                 // ChatGPT/Claude; la papelera aparece al pasar el ratón sobre la fecha.
+                                                // [P1-PLAN-LOTE-1194] dos líneas (título + cuándo); a la derecha, el hueco de la papelera
+                                                // [1196] PC: la hora llega al borde derecho; la papelera aparece EN su sitio al pasar el ratón
                                                 padding: !isMobile
-                                                    ? '0.5rem 0.75rem'
+                                                    ? '0.45rem 0.75rem 0.45rem 0.75rem'
                                                     : cargando
                                                     ? '0.75rem 1.25rem'
                                                     : '0.75rem 3.5rem 0.75rem 1.25rem',
@@ -254,9 +260,8 @@ const SidebarRecientesBase = ({
                                         >
                                             <span style={{
                                                 display: 'flex',
-                                                flexDirection: isMobile ? 'column' : 'row',
-                                                alignItems: isMobile ? undefined : 'center',
-                                                gap: cargando ? '0' : (isMobile ? '0.15rem' : '0.6rem'),
+                                                flexDirection: 'column',
+                                                gap: cargando ? '0' : '0.12rem',
                                                 flex: 1,
                                                 minWidth: 0,
                                                 overflow: 'hidden',
@@ -279,36 +284,32 @@ const SidebarRecientesBase = ({
                                                         animation: 'sbLoadShimmer 1.4s ease-in-out infinite'
                                                     }} />
                                                 ) : (
-                                                    <>
-                                                        <span
-                                                            title={originalTitle}
-                                                            style={{
+                                                    <span title={originalTitle} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.5rem', width: '100%', minWidth: 0 }}>
+                                                        <span style={{
                                                             fontWeight: abierto ? 600 : 500,
                                                             fontSize: isMobile ? '0.95rem' : '0.9rem',
-                                                            // [P1-PLAN-LOTE-1175] en PC el texto de la lista se lee (no gris apagado)
-                                                            color: abierto ? 'var(--primary)' : (isMobile ? 'var(--text-muted)' : 'var(--text-main)'),
+                                                            color: abierto ? 'var(--primary)' : 'var(--text-main)',
                                                             whiteSpace: 'nowrap',
                                                             overflow: 'hidden',
                                                             textOverflow: 'ellipsis',
-                                                            width: isMobile ? '100%' : undefined,
-                                                            flex: isMobile ? undefined : 1,
-                                                            minWidth: 0,
-                                                            display: 'block'
+                                                            minWidth: 0
                                                         }}>
-                                                            {originalTitle}
+                                                            {dia || originalTitle}
                                                         </span>
-                                                        {formattedDate && (
-                                                            <span className={isMobile ? undefined : 'chat-fecha'} style={{
-                                                                fontSize: isMobile ? '0.75rem' : '0.72rem',
+                                                        {hora && (
+                                                            /* [1196] `chat-fecha`: al pasar el ratón cede su sitio a la papelera */
+                                                            <span className="chat-fecha" style={{
+                                                                fontSize: '0.75rem',
                                                                 color: abierto ? 'var(--primary)' : 'var(--text-muted)',
                                                                 fontWeight: 400,
                                                                 flex: 'none',
-                                                                whiteSpace: 'nowrap'
+                                                                whiteSpace: 'nowrap',
+                                                                fontVariantNumeric: 'tabular-nums'
                                                             }}>
-                                                                {formattedDate}
+                                                                {hora}
                                                             </span>
                                                         )}
-                                                    </>
+                                                    </span>
                                                 )}
                                             </span>
                                         </button>
@@ -326,15 +327,16 @@ const SidebarRecientesBase = ({
                                             onClick={(e) => handleDeleteChat(s.id, e, originalTitle)}
                                             style={{
                                                 position: 'absolute',
-                                                right: '0.45rem',
+                                                // [1196] en PC del alto de la fila (44 px es el dedo: solo en el teléfono)
+                                                right: isMobile ? '0.45rem' : '0.4rem',
                                                 top: '50%',
                                                 transform: 'translateY(-50%)',
                                                 background: 'transparent',
                                                 color: 'var(--text-light)',
                                                 border: 'none',
-                                                borderRadius: '0.6rem',
-                                                width: '44px',
-                                                height: '44px',
+                                                borderRadius: isMobile ? '0.6rem' : '0.45rem',
+                                                width: isMobile ? '44px' : '28px',
+                                                height: isMobile ? '44px' : '28px',
                                                 padding: 0,
                                                 display: 'flex',
                                                 alignItems: 'center',
@@ -343,7 +345,7 @@ const SidebarRecientesBase = ({
                                                 transition: 'color 0.15s ease, background 0.15s ease',
                                             }}
                                         >
-                                            <Trash2 size={17} strokeWidth={1.9} />
+                                            <Trash2 size={isMobile ? 17 : 15} strokeWidth={1.9} />
                                         </button>
 
                                     </div>
@@ -372,6 +374,7 @@ const SidebarRecientesBase = ({
             </div>
         </div>
     );
+    return enBarra && typeof document !== 'undefined' ? createPortal(panel, document.body) : panel;
 };
 
 export const SidebarRecientes = React.memo(SidebarRecientesBase);

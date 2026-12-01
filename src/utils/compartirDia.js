@@ -41,7 +41,7 @@ export function resumenDelDia({ consumed, metas, microMetas = null, incluirComid
     };
     const cobertura = c.microsCoverage || { con_datos: 0, total: comidas.length };
     const hayMicros = !!(c.micros && cobertura.con_datos > 0);
-    const micros = hayMicros ? filasMicros(t).map((f) => {
+    const micros = hayMicros ? filasMicros(t, { ampliados: false }).map((f) => {  // [P1-PLAN-LOTE-1207] solo las 17: el texto no lleva 49 renglones
         const mm = microMetas?.[f.key];
         const valor = cantidadMicro(c.micros?.[f.key]);
         return { ...f, valor, coverage: coberturaMicro(f.key, valor, cobertura), meta: mm ? Number(mm.target) || 0 : 0, techo: mm?.kind === 'ceiling' };

@@ -48,9 +48,10 @@ describe('papelera discreta en la lista', () => {
         expect(block).toContain('onClick={(e) => handleDeleteChat(s.id, e, originalTitle)}');
         expect(block).toContain("background: 'transparent',");
         expect(block).toContain("border: 'none',");
-        expect(block).toContain("right: '0.45rem',");
-        expect(block).toContain("width: '44px',");
-        expect(block).toContain("height: '44px',");
+        // [1196] 44 px (dedo) en el teléfono; en PC, del alto de la fila
+        expect(block).toContain("right: isMobile ? '0.45rem' : '0.4rem',");
+        expect(block).toContain("width: isMobile ? '44px' : '28px',");
+        expect(block).toContain("height: isMobile ? '44px' : '28px',");
         expect(block).not.toContain("color: '#ef4444'");
         expect(SIDEBAR).not.toContain("onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, #ef4444 15%, transparent)'}");
         expect(AGENT).toContain('.chat-delete-btn:hover,');

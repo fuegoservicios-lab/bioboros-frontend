@@ -453,6 +453,18 @@
     pointer-events: none;
 }
 .referenceMarker { border-left-style: dashed; }
+/* [P1-PLAN-LOTE-1200] el tope del bono del juego (115 %): punteado ámbar, más discreto que meta y límite */
+.bonoMarker {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: 0;
+    border-left: 2px dotted var(--warning);
+    opacity: .8;
+    mask-image: linear-gradient(black 0 24%, transparent 24% 76%, black 76% 100%);
+    z-index: 2;
+    pointer-events: none;
+}
 /* [P1-MACRO-BARS-SEMAFORO] Un solo renglón bajo la barra: estado a la izquierda (en la tinta del estado), leyenda
    de las marcas a la derecha y en gris. Antes eran dos renglones y la leyenda iba primero. */
 .barFoot {
@@ -1474,6 +1486,13 @@
 .volverHoyBtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 @media (hover: hover) {
     .volverHoyBtn:hover { background: color-mix(in srgb, var(--primary) 20%, transparent); }
+}
+.state_tope {
+    --bar-ink: color-mix(in srgb, var(--warning) 62%, black);   /* el % va en blanco encima: ~5:1 */
+    --bar-tint: var(--warning-bg);
+    --bar-ring: var(--warning-border);
+    --bar-icon: var(--warning-text);
+    --bar-text: var(--warning-text);
 }
 .state_short {
     --bar-ink: var(--danger-fill);

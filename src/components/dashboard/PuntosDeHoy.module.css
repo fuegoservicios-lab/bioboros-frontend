@@ -499,6 +499,12 @@ button.llama:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .logroTarjeta.logroHecho .logroNombre {
     color: var(--ink-good);
 }
+/* [P1-PLAN-LOTE-1200] el criterio cumplido («en rango») en la misma tinta verde, un paso más tenue */
+.logroTarjeta.logroHecho .logroSub,
+.logroTarjeta.logroHecho .logroPct {
+    color: var(--ink-good);
+    opacity: .85;
+}
 
 /* día perfecto: tira sólida y sobria en oro abajo */
 .logroPerfecto {

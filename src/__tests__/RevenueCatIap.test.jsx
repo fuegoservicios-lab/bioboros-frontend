@@ -38,7 +38,9 @@ vi.mock('../context/AssessmentContext', () => ({
     }),
 }));
 
-vi.mock('../features/billing/revenuecat', () => ({
+vi.mock('../features/billing/revenuecat', async (orig) => ({
+    // [P1-PLAN-LOTE-1187] la decisión del aviso es lógica pura: la real, no un doble.
+    resultadoDeRestaurar: (await orig()).resultadoDeRestaurar,
     initRevenueCat: mocks.initRevenueCat,
     getNativeOfferings: mocks.getNativeOfferings,
     purchaseNativePlan: mocks.purchaseNativePlan,

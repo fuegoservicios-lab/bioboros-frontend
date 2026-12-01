@@ -111,7 +111,7 @@ const TEXTO_DE_HOY = 'Desayuné avena con guineo';
 const abrirElChatViejoDesdeRecientes = async () => {
     vi.setSystemTime(local(17, 10, 0));
     pintar();
-    const entrada = await screen.findByText('Cena', {}, { timeout: 10000 });
+    const entrada = await screen.findByTitle('Cena', {}, { timeout: 10000 });   // [1196] la fila se ve como fecha; el tema va de tooltip
     await act(async () => { entrada.closest('button').click(); });
     expect(await screen.findByText(TEXTO_DE_AYER, {}, { timeout: 10000 })).toBeInTheDocument();
 };
@@ -151,7 +151,9 @@ describe('[P1-PLAN-LOTE-226] desde un chat de otro día se vuelve al de hoy', ()
         expect(window.localStorage.getItem('mealfit_current_session_day')).toBe('2026-09-17');
         expect(screen.queryAllByRole('button', { name: /Volver al chat de hoy/ })).toHaveLength(0);
         // [P1-PLAN-LOTE-1176] la barra lateral arranca cerrada: su botón existe, oculto a la accesibilidad
-        expect(screen.getByRole('button', { name: /Nuevo chat/, hidden: true })).toBeDisabled();   // ya estás en el de hoy
+        // [P1-PLAN-LOTE-1193] en PC el historial cerrado está en `visibility: hidden` (gira fuera de la vista), y un botón
+        // invisible no tiene nombre accesible: se busca por su texto.
+        expect(screen.getByText('Nuevo chat').closest('button')).toBeDisabled();   // ya estás en el de hoy
     });
 
     it('con chat de hoy en el servidor: vuelve a ESE, con su conversación', async () => {

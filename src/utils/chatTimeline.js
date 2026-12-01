@@ -15,27 +15,42 @@ function dayKey(d) {
     return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
+/** [P1-PLAN-LOTE-1197] Hueco a partir del cual el hilo marca la hora aunque sea el mismo día. */
+export const HUECO_CON_HORA_MIN = 60;
+
 /**
- * Etiqueta del separador de día que va ENCIMA de `msg`, o `null` si no toca. Solo marca los
- * CAMBIOS de día dentro del hilo: «Hoy» / «Ayer» / «lunes, 24 de agosto» / «24 de agosto de 2025».
- * El primer mensaje del hilo no lleva etiqueta: un hilo de un solo día no muestra ninguna (el
- * dueño, 2026-09-03: «ya dice Hoy en el historial de chats, ¿para qué más?»).
+ * Etiqueta del separador que va ENCIMA de `msg`, o `null` si no toca.
+ * - Cambio de día: «Hoy · 3:36 a. m.» / «Ayer · 7:00 p. m.» / «lunes, 24 de agosto · 9:00 a. m.» / «24 de agosto de
+ *   2025 · …».
+ * - [P1-PLAN-LOTE-1197 · 2026-11-28] Mismo día pero `HUECO_CON_HORA_MIN` o más desde el anterior: solo la hora
+ *   («7:00 p. m.»). El dueño abrió el chat a las 3:34 y leyó como recién escrita una sugerencia de cena de las 7 p. m.:
+ *   sin marcas, mensajes con horas de diferencia se ven pegados.
+ * - Mensajes seguidos, y el primero del hilo: nada (el dueño, 2026-09-03: «ya dice Hoy en el historial, ¿para qué más?»).
  */
 export function daySeparatorLabel(msg, prevMsg, { t, formatDate, now = new Date() } = {}) {
     const d = messageDate(msg);
     if (!d) return null;
     const p = prevMsg ? messageDate(prevMsg) : null;
     if (!p) return null;                        // arranque del hilo: sin etiqueta
-    if (dayKey(p) === dayKey(d)) return null;   // mismo día que el anterior
+    const hora = formatDate(d, { hour: 'numeric', minute: '2-digit' });
+    if (dayKey(p) === dayKey(d)) {
+        return (d.getTime() - p.getTime()) >= HUECO_CON_HORA_MIN * 60000 ? hora : null;
+    }
     const key = dayKey(d);
-    if (key === dayKey(now)) return t('Hoy');
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    if (key === dayKey(yesterday)) return t('Ayer');
-    const sameYear = d.getFullYear() === now.getFullYear();
-    return formatDate(d, sameYear
-        ? { weekday: 'long', day: 'numeric', month: 'long' }
-        : { day: 'numeric', month: 'long', year: 'numeric' });
+    let dia;
+    if (key === dayKey(now)) dia = t('Hoy');
+    else {
+        const yesterday = new Date(now);
+        yesterday.setDate(yesterday.getDate() - 1);
+        if (key === dayKey(yesterday)) dia = t('Ayer');
+        else {
+            const sameYear = d.getFullYear() === now.getFullYear();
+            dia = formatDate(d, sameYear
+                ? { weekday: 'long', day: 'numeric', month: 'long' }
+                : { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+    }
+    return `${dia} · ${hora}`;
 }
 
 /**

@@ -31,12 +31,13 @@ import LogMealModal from './LogMealModal';
 // del día alimenta macros y micros, y el diario de días anteriores pinta la misma lista.
 import MicrosList from './MicrosList';
 import HealthSources from '../common/HealthSources';
-import { resumirMicros, useMicrosSubtitulo } from './microsShared';
+import { resumirMicros, useMicrosSubtitulo, recordarPanel } from './microsShared';
 import { formatDate, formatNumber, formatPercent, useT, useTn } from '../../i18n';
 import { nombreDeRegistro, nombreDeFila } from '../../utils/nombreDeRegistro';
 import { macroReferences } from '../../utils/macroReferences';
 import { getCalorieGoalState, resolveMainGoal } from '../../utils/calorieGoalStatus';
-import { getMacroGoalState, calorieStateToBarState } from '../../utils/macroGoalStatus';
+import { getMacroGoalState, calorieStateToBarState, conTopeDelBono } from '../../utils/macroGoalStatus';
+import { CARBOS_TOPE_FRACCION, GRASAS_TOPE_FRACCION } from '../../utils/juegoPuntos';
 // [P1-PLAN-LOTE-721 · 2026-09-28] La fila abre la ficha del plato; la foto del escáner (solo en este dispositivo) sale
 // en miniatura. El almacén de fotos se importa dinámico dentro del hook: este trozo está en el techo de precache-guard.
 import { useIdsConFoto, useEnlazarFotosDelChat, borrarFotoDeComidaEnSegundoPlano } from '../../hooks/useFotosDeComidas';
@@ -154,6 +155,8 @@ const _macroNumber = (value) => {
 // el total se recalcula aquí (`resumirMicros`, la aritmética de `diary_micros.resumen_micros`), así el borrado
 // optimista deja macros y micros coherentes sin esperar al servidor.
 const _buildConsumedSnapshot = ({ meals, totals, cacheKey }) => {
+    // [P1-PLAN-LOTE-1207 · F3] el panel ampliado lo decide el servidor: se recuerda antes de resumir
+    recordarPanel(totals?.micros_coverage?.panel);
     if (!Array.isArray(meals)) {
         return {
             calories: _macroNumber(totals?.calories),
@@ -731,8 +734,12 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
         : calorieState));
     const calStatusOverride = calState === 'done' ? (diaPasado ? t('Meta cumplida') : t('Meta del día alcanzada')) : null;
     const proState = cerrarEstado(getMacroGoalState(verConsumo.protein, verMetaPro, references.protein));
-    const carbState = cerrarEstado(getMacroGoalState(verConsumo.carbs, verMetaCarb, references.carbs));
-    const fatState = cerrarEstado(getMacroGoalState(verConsumo.fats, verMetaFat, references.fats));
+    // [P1-PLAN-LOTE-1200] el juego quita el bono al pasar el 115 % de carbos o grasas: la barra lo dice (ámbar) en vez
+    // de seguir en verde hasta el límite AMDR (133-140 %), que es otra cosa
+    const carbState = cerrarEstado(conTopeDelBono(getMacroGoalState(verConsumo.carbs, verMetaCarb, references.carbs),
+        verConsumo.carbs, verMetaCarb, CARBOS_TOPE_FRACCION));
+    const fatState = cerrarEstado(conTopeDelBono(getMacroGoalState(verConsumo.fats, verMetaFat, references.fats),
+        verConsumo.fats, verMetaFat, GRASAS_TOPE_FRACCION));
 
     return (
         // [P1-PLAN-LOTE-88 · 2026-09-17] `flatOnMobile`: en ≤480px la sección pierde el marco de tarjeta
@@ -863,7 +870,7 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
                         consumed={verConsumo.carbs} goal={verMetaCarb} unit="g"
                         reference={references.carbs}
                         perc={percCarb} icon={WheatFilledIcon} darkIcon={WheatFilledIcon}
-                        state={carbState} cerrado={Boolean(diaPasado)}
+                        state={carbState} cerrado={Boolean(diaPasado)} topeBono={CARBOS_TOPE_FRACCION}
                         fillWhiteStroke
                     />
                     {/* Grasas */}
@@ -872,7 +879,7 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
                         consumed={verConsumo.fats} goal={verMetaFat} unit="g"
                         reference={references.fats}
                         perc={percFat} icon={FatDropIcon} darkIcon={FatDropIcon}
-                        state={fatState} cerrado={Boolean(diaPasado)}
+                        state={fatState} cerrado={Boolean(diaPasado)} topeBono={GRASAS_TOPE_FRACCION}
                         fillIcon
                     />
                 </div>
@@ -887,6 +894,7 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
                 <p>{t('Tu meta (100%) es el objetivo diario de tu plan. El porcentaje de la barra muestra tu consumo real frente a esa meta.')}</p>
                 <p>{t('El límite máximo marca el tope diario que conviene no superar (extremo superior del rango AMDR para adultos: proteína 35%, carbohidratos 65% y grasas 35% de la energía). Los gramos se calculan con las calorías de tu plan.')}</p>
                 <p>{t('No es un diagnóstico médico ni una cantidad extra que debas comer; te ayuda a evitar excesos en un solo macro. Si tu perfil requiere una pauta individual o faltan datos, mostramos solo tu meta.')}</p>
+                <p>{t('En carbohidratos y grasas, la marca ámbar es el 115% de tu meta: si la pasas, ese día pierdes el bono del juego. Para los puntos, los carbohidratos cuentan dentro de un rango (del 65% al 115%), no hace falta llegar justo al 100%.')}</p>
             </details>
             </div>
 
@@ -1213,7 +1221,7 @@ TrackingProgress.propTypes = {
 // [P1-MACRO-BARS-SEMAFORO · 2026-11-26] Una sola tinta por estado (CSS: `.state_progress/done/over`, con tokens
 // `--success*`/`--danger*`, iguales en claro y oscuro). El nutriente se reconoce por su icono y su nombre; el color
 // queda libre para decir lo único que importa al mirar de lejos: en curso, cumplida o pasada.
-const _STATE_CLASS = { progress: 'state_progress', done: 'state_done', over: 'state_over', short: 'state_short' };
+const _STATE_CLASS = { progress: 'state_progress', done: 'state_done', over: 'state_over', short: 'state_short', tope: 'state_tope' };
 
 const ProgressBar = ({
     label,
@@ -1230,6 +1238,7 @@ const ProgressBar = ({
     fillWhiteStroke,
     statusOverride,
     cerrado = false,
+    topeBono = null,
 }) => {
     const t = useT();
     const isEmpty = perc === 0;
@@ -1264,6 +1273,8 @@ const ProgressBar = ({
     }
     // un día cerrado en verde (≥90 %) ya cumplió: «Faltaron 9 g» bajo un ✓ verde se contradecía
     if (cerrado && state === 'done' && toGoal > 0) defaultStatusText = t('Meta cumplida');
+    // [P1-PLAN-LOTE-1200] entre el tope del bono y el límite: el estado «tope» lo explica
+    if (state === 'tope' && topeBono) defaultStatusText = t('Pasaste el {p}: hoy sin bono del juego', { p: formatPercent(topeBono * 100) });
     const statusText = statusOverride || defaultStatusText;
     const stateClass = styles[_STATE_CLASS[state] || _STATE_CLASS.progress];
 
@@ -1322,6 +1333,11 @@ const ProgressBar = ({
                     <span className={styles.goalMarker} style={{ left: `${goalPosition}%` }} aria-hidden="true" />
                     <span className={styles.referenceMarker} style={{ left: `${referencePosition}%` }} aria-hidden="true" />
                 </>}
+                {/* [P1-PLAN-LOTE-1200] desde aquí el juego quita el bono (no es un límite de salud: ese es el punteado) */}
+                {topeBono && topeBono * 100 < scaleMax && (
+                    <span className={styles.bonoMarker} style={{ left: `${topeBono * 100 / scaleMax * 100}%` }}
+                        title={t('Desde aquí, hoy sin bono del juego')} aria-hidden="true" />
+                )}
                 {/* [P3-TRACKING-PERC-INSIDE-ALWAYS · 2026-05-22] % real (uncapped) dentro del relleno, estilo batería. */}
                 {!isEmpty && (
                     <span
@@ -1337,7 +1353,7 @@ const ProgressBar = ({
             <div className={styles.barFoot}>
                 <p className={styles.barRemaining}>
                     {state === 'done' && <Check size={13} strokeWidth={3} className={styles.statusIcon} aria-hidden="true" />}
-                    {(state === 'over' || state === 'short') && <AlertCircle size={13} strokeWidth={2.6} className={styles.statusIcon} aria-hidden="true" />}
+                    {(state === 'over' || state === 'short' || state === 'tope') && <AlertCircle size={13} strokeWidth={2.6} className={styles.statusIcon} aria-hidden="true" />}
                     <span>{statusText}</span>
                 </p>
                 {/* Sin referencia la barra no lleva marcas: una leyenda «Meta 100%» sola no señala nada. */}
@@ -1370,7 +1386,8 @@ ProgressBar.propTypes = {
     perc: PropTypes.number,
     icon: PropTypes.elementType,
     darkIcon: PropTypes.elementType,
-    state: PropTypes.oneOf(['progress', 'done', 'over', 'short']),
+    state: PropTypes.oneOf(['progress', 'done', 'over', 'short', 'tope']),
+    topeBono: PropTypes.number,
     large: PropTypes.bool,
     fillIcon: PropTypes.bool,
     fillWhiteStroke: PropTypes.bool,

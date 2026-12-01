@@ -32,6 +32,7 @@ import BottomTabBar from './BottomTabBar';
 // AccountIdentityButton = la fila de cuenta compartida: pie de la card (abierto)
 // Y disparador del sidebar (cerrado) → ambos estados idénticos por construcción.
 import AccountMenu, { AccountIdentityButton } from './AccountMenu';
+import TarjetaDePlan from './TarjetaDePlan';   // [P1-PLAN-LOTE-1192] el plan a la vista en el menú «Más»
 // [P3-MORE-INFO-MENU · 2026-07-03] Enlaces "Más información" (SSOT compartido
 // con la card del menú de cuenta) — versión inline para el menú "más" móvil.
 import { moreInfoGroups } from './moreInfoLinks';
@@ -248,6 +249,11 @@ const DashboardLayout = ({ children, noPaddingMobile = false }) => {
         : t('Básico');
     const isAdminTier = isPremium && userProfile?.plan_tier === 'admin';
     const isUltraTier = isPremium && userProfile?.plan_tier === 'ultra';
+    // [P1-PLAN-LOTE-1192 · 2026-11-28] El plan a la vista SIN abrir el menú (el dueño: «que la suscripción se vea desde
+    // afuera», al estilo de la app de Anthropic): la fila de cuenta dice «Plan Plus» en vez del correo (el correo sigue
+    // en el menú abierto) y, si hay un plan por encima y se puede comprar aquí, la pastilla «Mejorar».
+    const accountPlanLine = isGuest ? accountSubLabel : (isAdminTier ? t('Administrador') : t('Plan {plan}', { plan: planLabel }));
+    const mostrarMejorar = !isGuest && canShowUpgrade() && !isUltraTier && !isAdminTier;
     const accountAvatarNode = avatarId
         ? <MinimalAvatar id={avatarId} size={34} style={{ borderRadius: '50%', width: '100%', height: '100%' }} />
         : null;
@@ -404,18 +410,36 @@ const DashboardLayout = ({ children, noPaddingMobile = false }) => {
                         cerrado) = la MISMA fila de cuenta que el pie de la card abierta,
                         vía AccountIdentityButton. Se oculta con visibility mientras la
                         card está abierta (la card lo cubre, anclada a bottom:0). */}
-                    <AccountIdentityButton
-                        avatar={accountAvatarNode}
-                        name={accountName}
-                        email={accountEmail}
-                        subLabel={accountSubLabel}
-                        chevron="up"
-                        onClick={() => setIsAccountMenuOpen(prev => !prev)}
-                        style={{ visibility: isAccountMenuOpen ? 'hidden' : 'visible' }}
-                        ariaLabel={t('Abrir menú de cuenta')}
-                        ariaHasPopup="menu"
-                        ariaExpanded={isAccountMenuOpen}
-                    />
+                    {/* [P1-PLAN-LOTE-1196 · 2026-11-28] «Mejorar» DENTRO de la fila (el dueño prefirió eso a una fila
+                        aparte), pegada al borde derecho; mientras se ve, la flecha del menú se oculta (toda la fila
+                        sigue abriéndolo) para que el nombre no se corte. */}
+                    <div className={styles.accountTrigger}>
+                        <AccountIdentityButton
+                            avatar={accountAvatarNode}
+                            name={accountName}
+                            email={null}
+                            subLabel={accountPlanLine}
+                            chevron="up"
+                            className={mostrarMejorar ? styles.accountConMejorar : ''}
+                            onClick={() => setIsAccountMenuOpen(prev => !prev)}
+                            style={{ visibility: isAccountMenuOpen ? 'hidden' : 'visible' }}
+                            ariaLabel={t('Abrir menú de cuenta')}
+                            ariaHasPopup="menu"
+                            ariaExpanded={isAccountMenuOpen}
+                        />
+                        {mostrarMejorar && (
+                            <button
+                                type="button"
+                                className={styles.mejorarPill}
+                                style={{ visibility: isAccountMenuOpen ? 'hidden' : 'visible' }}
+                                onClick={() => { closeMenu(); navigate('/dashboard/upgrade'); }}
+                                onMouseEnter={() => prefetchRoute('/dashboard/upgrade')}
+                                onFocus={() => prefetchRoute('/dashboard/upgrade')}
+                            >
+                                {t('Mejorar')}
+                            </button>
+                        )}
+                    </div>
                 </div>
             </aside>
 
@@ -529,6 +553,8 @@ const DashboardLayout = ({ children, noPaddingMobile = false }) => {
                         onClick={closeMoreMenu}
                     />
                     <div className={styles.mobileMoreMenu} role="menu" ref={moreMenuRef} tabIndex={-1}>
+                        {/* [P1-PLAN-LOTE-1192] arriba del todo, tu plan y «Mejorar» (directo a Planes) */}
+                        <TarjetaDePlan variante="fila" onIr={() => { closeMoreMenu(); navigate('/dashboard/upgrade'); }} />
                         {/* [P1-PLAN-LOTE-119] Las secciones que la barra de pestañas ya no lleva (máx. 5). Al
                             invitado, como en la barra: candado y a crear la cuenta. */}
                         {menuTelefono.map((item) => {

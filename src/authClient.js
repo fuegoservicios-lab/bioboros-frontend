@@ -28,6 +28,8 @@
 // [P1-AUTH-TIMEOUT · 2026-08-10] Las 4 llamadas REST a Better Auth pasan por aquí:
 // sin plazo, una conexión colgada dejaba el botón del login girando para siempre.
 import { fetchWithTimeout } from './utils/fetchWithTimeout';
+import { isNativeApp, nativeHttpPost } from './config/platform';
+import { APP_ORIGIN } from './config/site';
 // [P1-I18N-AUTH-COPY · 2026-08-21] El `t` de MÓDULO, no el hook: esto no es un
 // componente. Lee el catálogo VIVO en el momento de la llamada, y todas estas llamadas
 // ocurren dentro de un handler, así que no aplica la trampa del ámbito de módulo.
@@ -238,14 +240,36 @@ export async function verifyCurrentPassword(email, password) {
 // mint first-party), sin tocar el resto de la plomería de auth.
 
 // Paso 1 — pide el código al correo. type "sign-in" sirve para nuevos y existentes.
+// [P1-PLAN-LOTE-1201 · 2026-11-28] En la app nativa el POST sale por la pila NATIVA con el origen de la app web.
+// Desde el WebView de iOS el fetch lleva `Origin: capacitor://localhost` y Neon Auth respondía 403 «Invalid origin»
+// (que la pantalla traducía a «Revisa los datos e inténtalo de nuevo»): en el iPhone NADIE podía pedir el código.
+// Neon solo admite orígenes http/https en su lista de confianza, por eso no se arregla allí.
+async function _postEnvioCodigo(body) {
+    const url = `${neonAuthUrl}/email-otp/send-verification-otp`;
+    if (isNativeApp()) {
+        const r = await nativeHttpPost({
+            url,
+            headers: { 'Content-Type': 'application/json', Origin: APP_ORIGIN },
+            data: body,
+            connectTimeout: 15000,
+            readTimeout: 15000,
+        });
+        const status = Number(r?.status) || 0;
+        let data = r?.data;
+        if (typeof data === 'string') { try { data = JSON.parse(data); } catch { data = {}; } }
+        return { ok: status >= 200 && status < 300, status, json: async () => (data && typeof data === 'object' ? data : {}) };
+    }
+    return fetchWithTimeout(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+}
+
 export async function sendEmailOtp(email) {
     const clean = (email || '').trim();
     try {
-        const res = await fetchWithTimeout(`${neonAuthUrl}/email-otp/send-verification-otp`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: clean, type: 'sign-in' }),
-        });
+        const res = await _postEnvioCodigo({ email: clean, type: 'sign-in' });
         if (!res.ok) {
             const data = await res.json().catch(() => ({}));
             // [P1-I18N-AUTH-COPY · 2026-08-21] `mfCopy` sólo cuando el texto es NUESTRO.

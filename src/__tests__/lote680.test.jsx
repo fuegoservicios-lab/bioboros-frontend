@@ -18,6 +18,8 @@ vi.mock('../utils/firstPartySession', () => ({
     logoutFirstPartySession: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../components/auth/PlanShowcase', () => ({ default: () => null }));
+// [P1-PLAN-LOTE-1195] la puerta del invitado está CERRADA en beta; aquí se prueba con ella abierta (cerrada: lote1195)
+vi.mock('../config/invitado', () => ({ MODO_INVITADO_ABIERTO: true }));
 vi.mock('../components/auth/HeroIllustration', () => ({ default: () => null }));
 
 import Login from '../pages/Login';

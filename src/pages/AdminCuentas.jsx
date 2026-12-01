@@ -12,6 +12,7 @@ import {
 import AdminCuentasLista from './AdminCuentasLista';
 import AdminDialogoMotivo from './AdminDialogoMotivo';
 import AdminFichaAmpliada from './AdminFichaAmpliada';
+import AdminLimitesCuenta from './AdminLimitesCuenta';
 import AdminPruebaDetalle from './AdminPruebaDetalle';
 import styles from './AdminCuentas.module.css';
 import { useAdminLoading, useAdminNavigationState, useClearAdminNavigationPrefix } from '../hooks/useAdminNavigation';
@@ -34,10 +35,11 @@ const TEXTOS = {
     copiarCorreo: 'Copiar correo',
     copiado: 'Copiado',
     alta: (f) => `Registro: ${f}`,
-    seccionPlan: 'Plan y cupos mensuales',
-    etiquetaWebAndroid: 'Web y Android',
+    seccionPlan: 'Plan y límites',
     badgeSinPaypal: 'Sin suscripción',
     badgePaypal: 'PayPal',
+    badgeApple: 'Apple',
+    badgeApplePrueba: 'Apple (prueba)',
     verificadorAndroidSi: 'Verificador Android',
     verificadorAndroidNo: 'No verificador Android',
     abrirConversaciones: 'Abrir conversaciones y detalle',
@@ -46,8 +48,10 @@ const TEXTOS = {
     cortesiaHasta: (f) => `Cortesía hasta el ${f}`,
     cortesiaSinFin: 'Cortesía sin fecha de fin',
     suscripcion: 'Suscripción',
-    conPaypal: (estado, fin) => `PayPal · ${estado || 'sin estado'}${fin ? ` · hasta el ${fin}` : ''}`,
-    sinPaypal: 'Sin suscripción de PayPal',
+    // [P1-PLAN-LOTE-1188] Quién cobra, no «de PayPal» a todo el mundo (una cuenta de Android no tiene nada que ver).
+    sinSuscripcion: 'Sin suscripción de pago',
+    estadoSub: { ACTIVE: 'activa', APPROVED: 'activa', CANCELLED: 'cancelada, sigue hasta el final', PAYMENT_RETRYING: 'cobro pendiente', INACTIVE: 'vencida', SUSPENDED: 'suspendida', EXPIRED: 'vencida' },
+    hastaFin: (f) => `hasta el ${f}`,
     creditos: 'Créditos de planes este mes',
     coach: 'Mensajes del coach este mes',
     deRegalo: (n) => `incluye +${n} de regalo`,
@@ -132,6 +136,21 @@ const subirAlInicio = () => {
     if (/jsdom/i.test(window.navigator?.userAgent || '')) return;
     window.scrollTo({ top: 0, behavior: 'auto' });
 };
+
+// [P1-PLAN-LOTE-1188] `com.bioboros.plus.annual` → «Plus anual».
+const PRODUCTO = /^com\.bioboros\.(basic|plus|ultra)\.(monthly|annual)$/;
+const proveedorDe = (s) => s?.proveedor || (s?.paypal ? 'paypal' : null);
+function textoSuscripcion(s) {
+    const prov = proveedorDe(s);
+    if (!prov) return TEXTOS.sinSuscripcion;
+    const m = PRODUCTO.exec(String(s?.producto || ''));
+    return [
+        prov === 'apple' ? (s?.entorno === 'sandbox' ? TEXTOS.badgeApplePrueba : TEXTOS.badgeApple) : TEXTOS.badgePaypal,
+        m && `${NOMBRE_PLAN[m[1]] || m[1]} ${m[2] === 'annual' ? 'anual' : 'mensual'}`,
+        TEXTOS.estadoSub[s?.estado] || (s?.estado ? String(s.estado).toLowerCase() : null),
+        s?.fin && TEXTOS.hastaFin(dia(s.fin)),
+    ].filter(Boolean).join(' · ');
+}
 
 function mensajeErrorPrueba(err) {
     if (err?.detalle && TEXTOS.erroresPrueba[err.detalle]) return TEXTOS.erroresPrueba[err.detalle];
@@ -227,7 +246,7 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                             {NOMBRE_PLAN[ficha.plan_efectivo] || ficha.plan_efectivo}
                         </span>
                         <span className={styles.fichaPill}>
-                            {suscripcion.paypal ? TEXTOS.badgePaypal : TEXTOS.badgeSinPaypal}
+                            {{ apple: suscripcion?.entorno === 'sandbox' ? TEXTOS.badgeApplePrueba : TEXTOS.badgeApple, paypal: TEXTOS.badgePaypal }[proveedorDe(suscripcion)] || TEXTOS.badgeSinPaypal}
                         </span>
                     </div>
                     {marcaViva(ficha.prueba) && (
@@ -248,7 +267,6 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
             <section className={styles.seccionCard} aria-label={TEXTOS.seccionPlan}>
                 <div className={styles.seccionCabecera}>
                     <h4 className={styles.historialTitulo}>{TEXTOS.seccionPlan}</h4>
-                    <span className={styles.seccionPill}>{TEXTOS.etiquetaWebAndroid}</span>
                 </div>
                 <div className={styles.datos}>
                     <div className={styles.dato}>
@@ -262,15 +280,17 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                     </div>
                     <div className={styles.dato}>
                         <span className={styles.datoEtiqueta}>{TEXTOS.suscripcion}</span>
-                        <span className={styles.datoTexto}>
-                            {suscripcion.paypal
-                                ? TEXTOS.conPaypal(suscripcion.estado, suscripcion.fin && dia(suscripcion.fin))
-                                : TEXTOS.sinPaypal}
-                        </span>
+                        <span className={styles.datoTexto}>{textoSuscripcion(suscripcion)}</span>
                     </div>
-                    <Medidor titulo={TEXTOS.creditos} m={ficha.creditos} esAdmin={ficha.es_admin} />
-                    <Medidor titulo={TEXTOS.coach} m={ficha.coach} esAdmin={ficha.es_admin} />
+                    {/* Una ficha de un servidor anterior (sin `limites`) sigue enseñando los dos medidores de siempre. */}
+                    {!Array.isArray(ficha.limites) && (
+                        <>
+                            <Medidor titulo={TEXTOS.creditos} m={ficha.creditos} esAdmin={ficha.es_admin} />
+                            <Medidor titulo={TEXTOS.coach} m={ficha.coach} esAdmin={ficha.es_admin} />
+                        </>
+                    )}
                 </div>
+                {Array.isArray(ficha.limites) && <AdminLimitesCuenta ficha={ficha} onCambio={onCambio} />}
                 {ficha.es_admin ? <p className={styles.aviso}>{TEXTOS.esAdmin}</p> : (
                     <div className={styles.accionesGrupo}>
                         <div className={styles.acciones}>

@@ -37,7 +37,9 @@ import ListaImagenPreview from '../components/dashboard/ListaImagenPreview';
 // aspecto de arreglado. Un guard parser-based no lo ve; por eso hay uno de ÁMBITO abajo.
 import { COUNTRIES, COUNTRY_SYSTEM_UI } from '../config/countries';
 // [P1-IOS-NATIVE-SHELL-2 · 2026-08-22] Gate único de comercio (config/platform.js).
+// eslint-disable-next-line no-unused-vars -- import anclado por NativeShell.contract.test (el gate de comercio pasa por platform.js)
 import { nativeHidesCommerce, canShowUpgrade } from '../config/platform';
+import { avisarTope } from '../utils/topes';   // [P1-PLAN-LOTE-1189]
 // [P1-PLAN-DISPLAY-I18N · 2026-08-19] Capa de lectura del plan en el idioma
 // del usuario — SSOT del fallback campo a campo (nombre/descripción) contra
 // el campo paralelo que el motor backend adjunta por locale al meal. El plan
@@ -2010,15 +2012,12 @@ const DashboardInner = () => {
     // [P2-NO-CREDITS-CTA · 2026-09-02] Un solo aviso de créditos, minimalista y accionable: la
     // cuota es por mes calendario (get_monthly_api_usage cuenta desde el día 1), así que la
     // renovación es el día 1 del mes siguiente en UTC — el mismo cálculo que la cuota del coach.
+    // [P1-PLAN-LOTE-1189 · 2026-11-27] Sin créditos de planes: la hoja «Llegaste al tope» (cuándo vuelven, qué da el plan
+    // siguiente y «Ver planes» donde se puede comprar). `forzar`: lo pidió con un botón, se enseña siempre.
     const _noCreditsToast = () => {
         const _now = new Date();
         const _reset = new Date(Date.UTC(_now.getUTCFullYear(), _now.getUTCMonth() + 1, 1));
-        const _fecha = formatDate(_reset, { day: 'numeric', month: 'long', timeZone: 'UTC' });
-        toast.error(t('Sin créditos este mes'), {
-            description: t('Se renuevan el {fecha}.', { fecha: _fecha }),
-            duration: 6000, id: 'plan-status',
-            ...(nativeHidesCommerce() ? {} : { action: { label: t('Mejorar plan'), onClick: () => navigate('/dashboard/upgrade') } }),
-        });
+        avisarTope({ codigo: 'generacion_mes', renueva: _reset.toISOString(), forzar: true });
     };
 
     const validateCreditsAsync = async () => {

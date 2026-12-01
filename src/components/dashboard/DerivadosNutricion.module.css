@@ -1,0 +1,313 @@
+/* [P1-PLAN-LOTE-1209 · F4] Derivados y «Para ti». Misma hoja que MicrosList: tokens del tema, sin colores sueltos.
+   [P1-PLAN-LOTE-1213] Rediseño: estado + cifra + significado + medidor + consejo; lo técnico en «Cómo se calcula». */
+.wrap {
+    margin-top: 12px;
+    display: grid;
+    gap: 8px;
+    container-type: inline-size;
+}
+
+.encabezado {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.estimado {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: .02em;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+}
+
+.lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+@container (max-width: 420px) {
+    .lista { grid-template-columns: minmax(0, 1fr); }
+}
+
+.tarjeta {
+    min-width: 0;
+    display: grid;
+    gap: 6px;
+    align-content: start;
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--text-muted) 16%, transparent);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--text-muted) 5%, transparent);
+}
+
+.cabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.titulo {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    min-width: 0;
+}
+
+/* ---------- estado (píldora) ---------- */
+.estado {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    white-space: nowrap;
+}
+
+.tono_bien { color: var(--ink-good); background: color-mix(in srgb, var(--ink-good) 14%, transparent); }
+.tono_ok { color: var(--ink-ok); background: color-mix(in srgb, var(--ink-ok) 14%, transparent); }
+.tono_atencion { color: var(--ink-warn); background: color-mix(in srgb, var(--ink-warn) 14%, transparent); }
+.tono_neutro { color: var(--text-main); background: color-mix(in srgb, var(--text-muted) 12%, transparent); }
+
+.cifra {
+    font-family: var(--font-heading);
+    font-size: 1.5rem;
+    line-height: 1.1;
+    font-weight: 700;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+.cifra small {
+    font-family: var(--font-body);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.sub {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--text-main);
+}
+
+.detalle {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+/* ---------- medidores ---------- */
+.barra,
+.barraDoble,
+.escala {
+    position: relative;
+    height: 8px;
+    margin: 4px 0 0;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--text-muted) 16%, transparent);
+}
+
+.barra,
+.barraDoble { overflow: hidden; }
+
+.relleno,
+.segHemo {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-full);
+}
+
+.relleno_bien { background: var(--ink-good); }
+.relleno_ok { background: var(--ink-ok); }
+.relleno_atencion { background: var(--ink-warn); }
+.segHemo { background: var(--primary); }
+
+.leyenda {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.leyenda li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.leyenda strong {
+    margin-left: auto;
+    font-weight: 600;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+.punto {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-muted) 40%, transparent);
+}
+
+.puntoHemo { background: var(--primary); }
+
+/* la escala con una marca (PRAL: −30 … 0 … +30; omega: 0 … 16 con la zona orientativa sombreada) */
+.zona {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: var(--radius-full) 0 0 var(--radius-full);
+    background: color-mix(in srgb, var(--ink-good) 35%, transparent);
+}
+
+.cero {
+    position: absolute;
+    left: 50%;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    transform: translateX(-50%);
+    background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+.marca {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: var(--text-main);
+    border: 2px solid var(--bg-card);
+}
+
+.extremos {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+/* ---------- consejo y dato parcial ---------- */
+.consejo {
+    margin: 2px 0 0;
+    padding-left: 8px;
+    border-left: 2px solid color-mix(in srgb, var(--primary) 45%, transparent);
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-main);
+}
+
+.parcial {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+}
+
+/* ---------- cómo se calcula ---------- */
+.como summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.como dl {
+    margin: 0 0 4px;
+    display: grid;
+    gap: 8px;
+}
+
+.como dt {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.como dd {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+.pie {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+/* ---------- Para ti ---------- */
+.paraTi {
+    margin-bottom: 12px;
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--primary) 6%, transparent);
+    display: grid;
+    gap: 8px;
+}
+
+.paraTiTitulo {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.condicion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+}
+
+.chip {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: var(--radius-full);
+    color: var(--text-main);
+    background: var(--bg-card);
+    border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.claves {
+    font-size: 0.8125rem;
+    color: var(--text-main);
+    min-width: 0;
+}
+
+.motivo {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+}

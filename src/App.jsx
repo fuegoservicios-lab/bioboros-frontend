@@ -139,6 +139,7 @@ const NewsArticlePage = lazy(() => import('./pages/NewsArticlePage'));
 // verificados (+variantes de marca) con edición admin en la misma página.
 const SupermarketPage = lazy(() => import('./pages/SupermarketPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+const AdminLoginPage = lazy(() => import('./pages/AdminLoginPage'));
 const VerificadoresPage = lazy(() => import('./pages/VerificadoresPage'));
 // [P3-RESPONSIBLE-DISCLOSURE · 2026-06-30] Política de divulgación responsable (seguridad).
 const ResponsibleDisclosure = lazy(() => import('./pages/legal/LegalPages').then(m => ({ default: m.ResponsibleDisclosure })));
@@ -719,6 +720,12 @@ function App() {
               NATIVE_NO_COMMERCE
                 ? <Navigate to="/dashboard" replace />
                 : <ProtectedRoute><AdminPage /></ProtectedRoute>
+            } />
+
+            <Route path="/admin/acceso" element={
+              NATIVE_NO_COMMERCE
+                ? <Navigate to="/dashboard" replace />
+                : <AdminLoginPage />
             } />
 
             <Route path="/verificadores" element={

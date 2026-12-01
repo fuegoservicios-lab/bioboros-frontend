@@ -489,7 +489,8 @@ describe('[833] /admin · Cuentas: la lista de todas las cuentas', () => {
         const t = await tabla();
         const ana = filaDe(t, 'ana@correo.com');
         const rotulos = [...ana.querySelectorAll('td[data-etiqueta]')].map((td) => td.getAttribute('data-etiqueta'));
-        expect(rotulos).toEqual(['Último uso', 'Comidas', 'Planes', 'Mensajes al coach', 'Escaneos',
+        // [P1-PLAN-LOTE-1190] + el dispositivo, primera celda tras la cuenta
+        expect(rotulos).toEqual(['Dispositivo (el último en que la usó)', 'Último uso', 'Comidas', 'Planes', 'Mensajes al coach', 'Escaneos',
             'Gasto de IA (30 días)', 'Días activos continuos', 'Cuenta creada']);
         const css = readFileSync(resolve(process.cwd(), 'src/pages/AdminCuentasLista.module.css'), 'utf8');
         const movil = css.slice(css.indexOf('@media (max-width: 640px)'));

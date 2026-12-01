@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
+// eslint-disable-next-line no-unused-vars -- import anclado por NativeShell.contract.test (el gate de comercio pasa por platform.js)
 import { nativeHidesCommerce, nativePlatform, isNativeApp, nativeIapAvailable, canShowUpgrade } from '../config/platform';
 import { BIO_RANGES, motivoEdadNoValida } from '../config/formValidation';
 import { useCampoVisibleConTeclado } from '../hooks/useCampoVisibleConTeclado';
@@ -104,6 +105,7 @@ import { puedeCompartirNativo } from '../utils/compartirDia';
 import SaludPanel from '../components/settings/SaludPanel';
 // [P3-I18N-MARCA-HORNEADA-EN-26-CLAVES] la marca entra como variable, no horneada en la clave.
 import { BRAND } from '../data/routeMeta';
+import TarjetaDePlan from '../components/dashboard/TarjetaDePlan';   // [P1-PLAN-LOTE-1192] el plan, arriba
 // [P2-PRIVACY-SETTINGS · 2026-07-04] Enlaces de políticas de la sección
 // Privacidad — abren en el apex (mismo patrón que el menú "Más información").
 // [P1-MORE-INFO-IN-APP · 2026-08-10] Los enlaces legales de esta pantalla CONSERVAN
@@ -1540,6 +1542,9 @@ const Settings = ({ variant = 'page', onRequestClose = null, exitGateRef = null 
     const _settingsDark = isDarkActive();
     const sectionsConfig = [
         { id: 'profile', label: t('General'), description: t('Cuenta, apariencia y notificaciones'), Icon: Cog, iconBg: _settingsDark ? 'rgba(59, 130, 246, 0.16)' : '#EFF6FF', iconColor: _settingsDark ? '#60A5FA' : '#3B82F6' },
+        // [P1-PLAN-LOTE-1192 · 2026-11-28] Suscripción de SEGUNDA (el dueño: «más notorio y de primeros»); la tarjeta de
+        // arriba ya lleva directo a Planes, esta fila es para gestionarla (estado, cancelar, restaurar).
+        { id: 'subscription', label: t('Suscripción'), description: t('Tu plan y pagos'), Icon: CreditCard, iconBg: _settingsDark ? 'rgba(99, 102, 241, 0.18)' : '#E0E7FF', iconColor: _settingsDark ? '#A5B4FC' : '#4F46E5' },
         // [P1-PLAN-LOTE-719 · 2026-09-28] El coach manda aquí a quitar una alergia («cámbialo desde Configuración») y
         // la pantalla no existía.
         { id: 'health', label: t('Alergias y dieta'), description: t('Restricciones y salud'), Icon: HeartPulse, iconBg: _settingsDark ? 'rgba(244, 63, 94, 0.16)' : '#FFE4E6', iconColor: _settingsDark ? '#FB7185' : '#BE123C' },
@@ -1550,7 +1555,6 @@ const Settings = ({ variant = 'page', onRequestClose = null, exitGateRef = null 
         { id: 'superpers', label: t('Súper Personalización'), description: t('Gustos, cocina y equipo'), Icon: Fingerprint, iconBg: _settingsDark ? 'rgba(245, 158, 11, 0.18)' : '#FEF3C7', iconColor: _settingsDark ? '#FBBF24' : '#D97706' },
         { id: 'clinical', label: t('Perfil Clínico Avanzado'), description: t('Laboratorios, peso y entreno'), Icon: Stethoscope, iconBg: _settingsDark ? 'rgba(239, 68, 68, 0.16)' : '#FEE2E2', iconColor: _settingsDark ? '#F87171' : '#DC2626' },
         { id: 'plan', label: t('Plan & Objetivo'), description: t('Meta principal y calorías'), Icon: Trophy, iconBg: _settingsDark ? 'rgba(16, 185, 129, 0.18)' : '#DCFCE7', iconColor: _settingsDark ? '#34D399' : '#166534' },
-        { id: 'subscription', label: t('Suscripción'), description: t('Tu plan y pagos'), Icon: CreditCard, iconBg: _settingsDark ? 'rgba(99, 102, 241, 0.18)' : '#E0E7FF', iconColor: _settingsDark ? '#A5B4FC' : '#4F46E5' },
     ].filter(s => SECTION_IDS.includes(s.id));
 
     const activeSectionMeta = sectionsConfig.find(s => s.id === activeSection) || null;
@@ -2427,12 +2431,18 @@ const Settings = ({ variant = 'page', onRequestClose = null, exitGateRef = null 
         if (!nativeIapAvailable() || isRestoringPurchases) return;
         setIsRestoringPurchases(true);
         try {
-            const { restoreNativePurchases } = await import('../features/billing/revenuecat');
+            const { restoreNativePurchases, resultadoDeRestaurar } = await import('../features/billing/revenuecat');
+            // [P1-PLAN-LOTE-1187] El perfil de ANTES: «se restauró» solo si de verdad cambió algo.
+            const antes = { tier: (planPagado(userProfile) || '').toLowerCase(), provider: subStatus?.subscription_provider || userProfile?.subscription_provider };
             const sync = await restoreNativePurchases();
             await refreshProfileAndPlan?.();
             await cargarEstadoSuscripcion();
-            if (sync?.active) {
-                toast.success(t('Tu suscripción se restauró correctamente.'));
+            const resultado = resultadoDeRestaurar(antes, sync);
+            const plan = tierDisplayName(sync?.plan_tier, t);
+            if (resultado === 'restaurada') {
+                toast.success(t('Recuperamos tu suscripción a {plan}.', { plan }));
+            } else if (resultado === 'ya_activa') {
+                toast.info(t('Tu suscripción a {plan} ya estaba activa. No había nada que restaurar.', { plan }));
             } else {
                 toast.info(t('No encontramos suscripciones activas en tu Apple ID.'));
             }
@@ -2660,7 +2670,7 @@ const Settings = ({ variant = 'page', onRequestClose = null, exitGateRef = null 
                         .sub-tier-go { grid-column: 2; grid-row: 2; justify-self: end; }
                     }
                 `}</style>
-                <h2 className={styles.sectionTitle} style={{ marginBottom: '1rem' }}>
+                <h2 className={`${styles.sectionTitle} ${styles.tituloRepiteCabecera}`} style={{ marginBottom: '1rem' }}>
                     {t('Suscripción y Pagos')}
                 </h2>
 
@@ -3161,12 +3171,15 @@ const Settings = ({ variant = 'page', onRequestClose = null, exitGateRef = null 
                             </span>
                             <span className={styles.perfilTexto}>
                                 <span className={styles.perfilNombre}>{userName || t('Tu perfil')}</span>
-                                {userProfile?.email && <span className={styles.perfilCorreo}>{userProfile.email}</span>}
+                                {/* [P1-PLAN-LOTE-1192] «correo · plan», como la app de Anthropic */}
+                                {userProfile?.email && <span className={styles.perfilCorreo}>{userProfile.email} · {userProfile?.plan_tier === 'admin' ? t('Administrador') : tierDisplayName(['basic', 'plus', 'ultra'].includes(userProfile?.plan_tier) ? userProfile.plan_tier : 'gratis', t)}</span>}
                                 {/* [1159b] la tarjeta ES «General» en el teléfono (la fila se oculta): dice qué hay dentro */}
                                 <span className={styles.perfilQue}>{t('Cuenta, apariencia y notificaciones')}</span>
                             </span>
                             <ChevronRight size={18} className={styles.perfilFlecha} aria-hidden="true" />
                         </button>
+                        {/* [P1-PLAN-LOTE-1192] «Obtén más de Bioboros» → directo a Planes (no existe donde no se puede comprar) */}
+                        <TarjetaDePlan soloMovil onIr={() => navigate('/dashboard/upgrade')} />
                         <nav className={styles.sidebarNav}>
                             {sectionsConfig.map(s => {
                                 const isActive = activeSection === s.id;
@@ -4592,7 +4605,7 @@ const Settings = ({ variant = 'page', onRequestClose = null, exitGateRef = null 
                         endpoint backend y sincroniza formData al guardar. */}
                     {activeSection === 'health' && (
                         <section className={styles.section}>
-                            <h2 className={styles.sectionTitle}>
+                            <h2 className={`${styles.sectionTitle} ${styles.tituloRepiteCabecera}`}>
                                 {t('Alergias y dieta')}
                             </h2>
                             <SaludPanel onDirtyChange={setSaludDirty} />

@@ -19,6 +19,7 @@ function mount(context = {}, entry = '/') {
         <Route path="/dashboard/pantry" element={<ProtectedRoute><div>NEVERA</div></ProtectedRoute>} />
         <Route path="/assessment" element={<div>FORMULARIO</div>} />
         <Route path="/plan" element={<div>GENERANDO</div>} />
+        <Route path="/admin" element={<div>ADMIN_PANEL</div>} />
         <Route path="/login" element={<div>LOGIN</div>} />
     </Routes>, {
         customContext: { ...base, ...context },
@@ -26,7 +27,7 @@ function mount(context = {}, entry = '/') {
     });
 }
 
-afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); });
+afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
 describe('app entrance follows the generator setting', () => {
     it('opens Agent with the generator disabled, even with a saved plan', () => {
@@ -85,5 +86,17 @@ describe('app entrance follows the generator setting', () => {
     it('preserves an explicit pantry deep link', () => {
         mount({}, '/dashboard/pantry');
         expect(screen.getByText('NEVERA')).toBeInTheDocument();
+    });
+    it('redirects OAuth landing at / straight to /admin when mf_oauth_return_to=/admin and consumes it', () => {
+        window.sessionStorage.setItem('mf_oauth_return_to', '/admin');
+        mount();
+        expect(screen.getByText('ADMIN_PANEL')).toBeInTheDocument();
+        expect(window.sessionStorage.getItem('mf_oauth_return_to')).toBeNull();
+    });
+    it('ignores disallowed paths in mf_oauth_return_to', () => {
+        window.sessionStorage.setItem('mf_oauth_return_to', 'https://evil.com');
+        mount();
+        expect(screen.getByText('AGENTE')).toBeInTheDocument();
+        expect(window.sessionStorage.getItem('mf_oauth_return_to')).toBeNull();
     });
 });

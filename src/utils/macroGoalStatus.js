@@ -28,3 +28,15 @@ export function calorieStateToBarState(calorieState) {
     if (calorieState === 'over') return 'over';
     return 'progress';
 }
+
+/**
+ * [P1-PLAN-LOTE-1200] Por encima del tope del bono del juego (115 % en carbos y grasas) y por debajo del límite de
+ * salud, la barra no sigue en verde: pasa a «tope» (ámbar), igual que la tarjeta del juego dice «Sin bono».
+ * Sin meta o ya en rojo, el estado no cambia.
+ */
+export function conTopeDelBono(state, consumed, goal, tope) {
+    const g = Number(goal) || 0;
+    const c = Number(consumed) || 0;
+    if (state === 'over' || g <= 0 || !(Number(tope) > 0)) return state;
+    return c > g * Number(tope) ? 'tope' : state;
+}

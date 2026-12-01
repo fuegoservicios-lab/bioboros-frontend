@@ -10,13 +10,14 @@ import {
     ChevronDown,
     ChevronRight,
     ChevronUp,
+    CircleHelp,
+    Clock,
     Crown,
     Droplets,
     EyeOff,
     Flame,
     Globe,
     Loader2,
-    Lock,
     MapPin,
     Medal,
     Share2,
@@ -43,11 +44,14 @@ import {
     leerClasificatoriaGuardada,
     pedirClasificatoria,
 } from '../utils/progresoServidor';
-import { nombreDelRango } from '../utils/juegoPuntos';
+import { nombreDelRango, PUNTOS, PUNTOS_DIA_PERFECTO, TRAMOS_RACHA } from '../utils/juegoPuntos';
 import { compartirClasificatoria } from '../utils/compartirClasificatoria';
 import styles from './ClasificatoriaPage.module.css';
 
 const FILAS_VISIBLES = 7;
+const INSIGNIAS_PROXIMAS = 3;
+/** [P1-PLAN-LOTE-1214] con menos de un día para el cierre, la cuenta atrás se pinta en ámbar */
+const CIERRE_URGENTE_S = 86400;
 
 const CLAVE_RANGO_CSS = {
     bronce: styles.rango_bronce,
@@ -105,18 +109,20 @@ const INSIGNIA_META = (t) => ({
     maestro_bioboros: { nombre: t('Maestro'), desc: t('Alcanza el rango máximo de carrera'), icon: Crown },
 });
 
-function textoCierre(segundos, t) {
+/** Solo el tiempo («5h 33m»): la etiqueta va aparte para que la cifra mande [P1-PLAN-LOTE-1216]. */
+function textoTiempo(segundos, t) {
     const s = Math.max(0, Number(segundos) || 0);
     const dias = Math.floor(s / 86400);
     const horas = Math.floor((s % 86400) / 3600);
-    if (dias >= 1) return t('Cierra en {d}d {h}h', { d: dias, h: horas });
+    if (dias >= 1) return t('{d}d {h}h', { d: dias, h: horas });
     const mins = Math.max(1, Math.floor((s % 3600) / 60));
-    if (horas >= 1) return t('Cierra en {h}h {m}m', { h: horas, m: mins });
-    return t('Cierra en {m} min', { m: mins });
+    if (horas >= 1) return t('{h}h {m}m', { h: horas, m: mins });
+    return t('{m} min', { m: mins });
 }
 
+/** El nombre de la liga, solo cuando es una liga de verdad: «Arena abierta» no le decía nada a nadie [1214]. */
 function textoSala(temporada, t) {
-    if (!temporada || temporada.modo_sala === 'arena_abierta') return t('Arena abierta');
+    if (!temporada || temporada.modo_sala === 'arena_abierta') return '';
     const partes = String(temporada.nombre_sala || '').split('_');
     const franja = partes[1] || '';
     if (franja === 'bronce' || franja === 'plata') return t('Liga Bronce y Plata');
@@ -377,7 +383,7 @@ function PuestoDelPodio({ fila, tab, bonos, minimo, onAbrir }) {
     return (
         <button type="button" className={`${styles.puesto} ${clasePuesto}`} onClick={() => onAbrir(fila)}>
             <span className={styles.puestoCabeza}>
-                {fila.posicion === 1 && <Crown size={20} strokeWidth={2.25} className={styles.corona} aria-hidden="true" />}
+                {fila.posicion === 1 && <Crown size={22} strokeWidth={2.25} className={styles.corona} aria-hidden="true" />}
                 <span className={styles.anillo}>
                     <Avatar fila={fila} grande={fila.posicion === 1} />
                 </span>
@@ -390,7 +396,7 @@ function PuestoDelPodio({ fila, tab, bonos, minimo, onAbrir }) {
             </span>
             <span className={styles.pedestal}>
                 <span className={styles.pedestalValor}>{textoValor(valorDe(fila, tab), tab, t, tn)}</span>
-                {bono > 0 && <span className={styles.bonoChip}>{t('+{n} pts podio', { n: bono })}</span>}
+                {bono > 0 && <span className={styles.bonoChip}>{t('+{n} de bono', { n: formatNumber(bono) })}</span>}
             </span>
         </button>
     );
@@ -403,6 +409,123 @@ PuestoDelPodio.propTypes = {
     minimo: PropTypes.number.isRequired,
     onAbrir: PropTypes.func.isRequired,
 };
+
+/** [P1-PLAN-LOTE-1214] Las reglas del juego, a la vista: sin ellas «146 pts» no dice cómo se consigue el siguiente.
+    Las cifras salen de `juegoPuntos.js` (espejo del servidor), nunca escritas a mano aquí. */
+function ComoSumar() {
+    const t = useT();
+    const filas = [
+        { k: 'banda', texto: t('Calorías dentro de tu banda'), n: PUNTOS.banda },
+        { k: 'prot', texto: t('Proteína en tu meta'), n: PUNTOS.proteina },
+        { k: 'cg', texto: t('Carbos y grasas sin pasarte'), n: PUNTOS.carbos + PUNTOS.grasas },
+        { k: 'micros', texto: t('Micronutrientes clave'), n: PUNTOS.micros },
+        { k: 'agua', texto: t('Tu meta de agua'), n: PUNTOS.agua },
+        { k: 'perf', texto: t('Día perfecto'), n: PUNTOS_DIA_PERFECTO },
+    ];
+    return (
+        <details className={styles.comoSumar}>
+            <summary>
+                <CircleHelp size={16} strokeWidth={2.25} aria-hidden="true" />
+                {t('¿Cómo sumo puntos?')}
+                <ChevronDown size={16} strokeWidth={2.25} className={styles.comoFlecha} aria-hidden="true" />
+            </summary>
+            <p className={styles.comoIntro}>{t('Cada día que registras lo que comes, sumas por:')}</p>
+            <ul className={styles.comoLista}>
+                {filas.map((f) => (
+                    <li key={f.k}>
+                        <span>{f.texto}</span>
+                        <strong>{t('+{n} pts', { n: formatNumber(f.n) })}</strong>
+                    </li>
+                ))}
+            </ul>
+            <p className={styles.comoIntro}>
+                <Flame size={14} strokeWidth={2.25} aria-hidden="true" />
+                {t('Tu racha multiplica los puntos del día hasta ×{x}.', { x: formatNumber(TRAMOS_RACHA[0][1]) })}
+            </p>
+        </details>
+    );
+}
+
+/** [P1-PLAN-LOTE-1214] Lo primero que se lee: dónde vas, cuánto te falta y qué te juegas. Absorbe la antigua tarjeta
+    «Premios de la semana» y el «15 activos» de los controles. */
+function TuPosicion({ yo, tab, total, bonos, minimo, onPrivacidad }) {
+    const t = useT();
+    const tn = useTn();
+    const valor = valorDe(yo, tab);
+    const rival = yo.rival_arriba || null;
+    const pos = Number(yo.posicion) || 0;
+    const leyendaValor = { semanal: t('esta semana'), general: t('en total'), rachas: t('racha actual') }[tab];
+    let premio = '';
+    if (tab === 'semanal') {
+        if (pos >= 1 && pos <= 3) {
+            premio = valor >= minimo
+                ? t('Si la semana cerrara ahora, ganarías +{n} pts de bono.', { n: formatNumber(bonos[pos - 1] || 0) })
+                : t('Te faltan {n} pts para cobrar el bono del podio.', { n: formatNumber(minimo - valor) });
+        } else {
+            premio = t('Entra al top 3 para ganar hasta +{n} pts de bono.', { n: formatNumber(Math.max(0, ...bonos)) });
+        }
+    }
+    return (
+        <section className={`${styles.tu} ${styles.areaTu}`} aria-label={t('Tu posición actual')}>
+            <div className={styles.tuCabeza}>
+                <span className={styles.tuEtiqueta}>{t('Tu posición')}</span>
+                <Button variant="text" size="sm" onClick={onPrivacidad}>
+                    <EyeOff size={14} strokeWidth={2.25} aria-hidden="true" />
+                    {t('Nombre y privacidad')}
+                </Button>
+            </div>
+            <div className={styles.tuFila}>
+                <span className={styles.tuPuesto}>
+                    <span className={styles.tuPos}>#{formatNumber(pos)}</span>
+                    {total > 0 && <span className={styles.tuDe}>{t('de {n}', { n: formatNumber(total) })}</span>}
+                </span>
+                <span className={styles.tuValorCaja}>
+                    <span className={styles.tuValor}>{textoValor(valor, tab, t, tn)}</span>
+                    <span className={styles.tuLeyenda}>{leyendaValor}</span>
+                </span>
+            </div>
+            <div className={styles.tuRival}>
+                {rival && (
+                    <progress
+                        className={styles.tuProg}
+                        max={100}
+                        value={avanceAlRival(valor, rival.diferencia)}
+                        aria-label={t('Avance hacia el puesto de arriba')}
+                    />
+                )}
+                <span className={styles.tuNota}>
+                    {rival
+                        ? t('Te faltan {n} para pasar a {alias}', {
+                            n: textoValor(Number(rival.diferencia) || 0, tab, t, tn),
+                            alias: rival.alias,
+                        })
+                        : t('Vas primero: defiende el puesto hasta el cierre.')}
+                </span>
+            </div>
+            {premio && (
+                <p className={styles.tuPremio}>
+                    <Trophy size={16} strokeWidth={2.25} aria-hidden="true" />
+                    {premio}
+                </p>
+            )}
+            <ComoSumar />
+        </section>
+    );
+}
+
+TuPosicion.propTypes = {
+    yo: PropTypes.object.isRequired,
+    tab: PropTypes.string.isRequired,
+    total: PropTypes.number.isRequired,
+    bonos: PropTypes.array.isRequired,
+    minimo: PropTypes.number.isRequired,
+    onPrivacidad: PropTypes.func.isRequired,
+};
+
+function avanceInsignia(ins) {
+    const meta = Number(ins?.meta) || 0;
+    return meta > 0 ? Math.min(1, (Number(ins?.progreso) || 0) / meta) : 0;
+}
 
 export default function ClasificatoriaPage() {
     const t = useT();
@@ -424,6 +547,7 @@ export default function ClasificatoriaPage() {
     const [cargandoDuelo, setCargandoDuelo] = useState(false);
     const [version, setVersion] = useState(0);
     const [verTodos, setVerTodos] = useState(false);
+    const [verInsignias, setVerInsignias] = useState(false);
     const [nombreRapido, setNombreRapido] = useState('');
     const [guardandoNombre, setGuardandoNombre] = useState(false);
     const forzarRef = useRef(false);
@@ -524,7 +648,21 @@ export default function ClasificatoriaPage() {
     const minPodioPts = datos?.temporada?.minimo_podio_pts ?? 60;
     const paisUsuario = datos?.mi_perfil?.country_code || '';
     const yo = datos?.mi_perfil || null;
-    const rival = yo?.rival_arriba || null;
+    const hayTu = Boolean(yo && yo.posicion);
+    const temporada = datos?.temporada || null;
+    const sala = textoSala(temporada, t);
+    const urgente = Boolean(temporada) && Number(temporada.cierra_en_s) < CIERRE_URGENTE_S;
+    const explicaTab = {
+        semanal: t('Puntos ganados esta semana. Al cierre, el marcador vuelve a cero.'),
+        general: t('Todos los puntos que has sumado desde que empezaste.'),
+        rachas: t('Días seguidos registrando lo que comes.'),
+    }[tab];
+    const insignias = datos?.insignias || [];
+    const insigniasGanadas = insignias.filter((i) => i.desbloqueada);
+    const insigniasPendientes = insignias
+        .filter((i) => !i.desbloqueada)
+        .sort((a, b) => avanceInsignia(b) - avanceInsignia(a));
+    const insigniasProximas = verInsignias ? insigniasPendientes : insigniasPendientes.slice(0, INSIGNIAS_PROXIMAS);
     const sinNombreVisible = Boolean(
         yo
         && yo.opt_in !== false
@@ -584,54 +722,71 @@ export default function ClasificatoriaPage() {
     return (
         <div className={styles.pagina}>
             <header className={styles.cabecera}>
-                <div className={styles.cabeceraTop}>
-                    <div className={styles.cabeceraTexto}>
-                        <h1 className={styles.titulo}>{t('Clasificatoria')}</h1>
-                        <p className={styles.meta}>
-                            <span className={styles.puntoVivo} aria-hidden="true" />
-                            {datos?.temporada
-                                ? `${textoSala(datos.temporada, t)} · ${textoCierre(datos.temporada.cierra_en_s, t)}`
-                                : t('Sincronizando tu liga semanal…')}
+                <div className={styles.cabeceraTexto}>
+                    <h1 className={styles.titulo}>{t('Clasificatoria')}</h1>
+                    {temporada ? (
+                        <p className={`${styles.cierre} ${urgente ? styles.cierreUrgente : ''}`}>
+                            <span className={styles.cierreIcono} aria-hidden="true">
+                                <Clock size={16} strokeWidth={2.5} />
+                            </span>
+                            <span className={styles.cierreTexto}>
+                                <span className={styles.cierreEtiqueta}>
+                                    {sala ? `${sala} · ` : ''}{t('La semana cierra en')}
+                                </span>{' '}
+                                <strong className={styles.cierreValor}>{textoTiempo(temporada.cierra_en_s, t)}</strong>
+                            </span>
                         </p>
-                    </div>
-                    <div className={styles.accionesCabecera}>
+                    ) : (
+                        <p className={styles.cierreCargando}>{t('Sincronizando tu liga semanal…')}</p>
+                    )}
+                </div>
+                <div className={styles.accionesCabecera}>
+                    {!hayTu && (
                         <Button variant="secondary" size="sm" iconOnly onClick={() => setPrivacidadAbierta(true)} aria-label={t('Privacidad')}>
                             <EyeOff size={16} strokeWidth={2.25} aria-hidden="true" />
                         </Button>
-                        <Button size="sm" onClick={alCompartir} disabled={!yo || compartiendo}>
-                            <Share2 size={16} strokeWidth={2.25} aria-hidden="true" />
-                            {compartiendo ? t('Preparando…') : t('Compartir')}
-                        </Button>
-                    </div>
+                    )}
+                    {/* [P1-PLAN-LOTE-1218] en el móvil solo el icono (el texto se oculta por CSS): el botón índigo con
+                        texto era lo más grande de la pantalla y competía con tu posición */}
+                    <Button
+                        size="sm"
+                        className={styles.btnCompartir}
+                        onClick={alCompartir}
+                        disabled={!yo || compartiendo}
+                        aria-label={compartiendo ? t('Preparando…') : t('Compartir')}
+                    >
+                        <Share2 size={16} strokeWidth={2.25} aria-hidden="true" />
+                        <span className={styles.compartirTexto}>{compartiendo ? t('Preparando…') : t('Compartir')}</span>
+                    </Button>
                 </div>
             </header>
 
-            <div className={styles.controles}>
-                <div className={styles.segmentado} role="tablist" aria-label={t('Vista de clasificatoria')}>
-                    {[
-                        { id: 'semanal', etiqueta: t('Semanal'), icono: Zap },
-                        { id: 'general', etiqueta: t('General'), icono: Crown },
-                        { id: 'rachas', etiqueta: t('Rachas'), icono: Flame },
-                    ].map((op) => {
-                        const Icono = op.icono;
-                        const activa = tab === op.id;
-                        return (
-                            <button
-                                key={op.id}
-                                type="button"
-                                role="tab"
-                                aria-selected={activa}
-                                className={`${styles.tabBtn} ${activa ? styles.tabActiva : ''}`}
-                                onClick={() => { setTab(op.id); setVerTodos(false); }}
-                            >
-                                <Icono size={15} strokeWidth={2.25} aria-hidden="true" />
-                                {op.etiqueta}
-                            </button>
-                        );
-                    })}
-                </div>
+            <div className={styles.barra}>
+                <div className={styles.controles}>
+                    <div className={styles.segmentado} role="tablist" aria-label={t('Vista de clasificatoria')}>
+                        {[
+                            { id: 'semanal', etiqueta: t('Semanal'), icono: Zap },
+                            { id: 'general', etiqueta: t('Histórico'), icono: Crown },
+                            { id: 'rachas', etiqueta: t('Rachas'), icono: Flame },
+                        ].map((op) => {
+                            const Icono = op.icono;
+                            const activa = tab === op.id;
+                            return (
+                                <button
+                                    key={op.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activa}
+                                    className={`${styles.tabBtn} ${activa ? styles.tabActiva : ''}`}
+                                    onClick={() => { setTab(op.id); setVerTodos(false); }}
+                                >
+                                    <Icono size={15} strokeWidth={2.25} aria-hidden="true" />
+                                    {op.etiqueta}
+                                </button>
+                            );
+                        })}
+                    </div>
 
-                <div className={styles.controlesPie}>
                     <div className={styles.ambito} role="group" aria-label={t('Ámbito de clasificatoria')}>
                         <button
                             type="button"
@@ -652,262 +807,242 @@ export default function ClasificatoriaPage() {
                             {paisUsuario ? t('Mi país ({pais})', { pais: paisUsuario }) : t('Mi país')}
                         </button>
                     </div>
-                    {datos?.temporada && (
-                        <span className={styles.activos}>
-                            {t('{n} activos', { n: formatNumber(datos.temporada.total_jugadores || 0) })}
-                        </span>
-                    )}
                 </div>
+                <p className={styles.explica}>{explicaTab}</p>
             </div>
 
             <div className={styles.cuerpo}>
-            {cargando && !datos && (
-                <div className={`${styles.esqueletoLista} ${styles.areaTabla}`} aria-busy="true" aria-label={t('Cargando clasificatoria')}>
-                    {[1, 2, 3, 4].map((k) => <div key={k} className={styles.esqueletoFila} />)}
-                </div>
-            )}
-
-            {!cargando && datos && podio.length === 0 && (
-                <section className={`${styles.estadoCaja} ${styles.areaEscenario}`}>
-                    <Utensils size={28} strokeWidth={2.25} aria-hidden="true" />
-                    <h2 className={styles.estadoTitulo}>{t('Tu tabla está lista para estrenarse')}</h2>
-                    <p className={styles.estadoDesc}>
-                        {t('Registra tu primera comida o vaso de agua hoy para entrar a la clasificatoria de esta semana.')}
-                    </p>
-                </section>
-            )}
-
-            {podio.length > 0 && (
-                <section className={`${styles.escenario} ${styles.areaEscenario}`} aria-label={t('Podio de líderes')}>
-                    <div className={styles.escenarioGrid}>
-                        {podio.map((fila) => (
-                            <PuestoDelPodio
-                                key={fila.user_id}
-                                fila={fila}
-                                tab={tab}
-                                bonos={bonosPodio}
-                                minimo={minPodioPts}
-                                onAbrir={abrirRival}
+                {sinNombreVisible && (
+                    <section className={`${styles.nombreBanner} ${styles.areaAviso}`} aria-label={t('Nombre en la clasificatoria')}>
+                        <p className={styles.nombreBannerTexto}>
+                            {t('Apareces como {alias} — Pon tu nombre para la clasificatoria', { alias: yo.alias })}
+                        </p>
+                        <form onSubmit={guardarNombreRapido} className={styles.nombreBannerForm}>
+                            <input
+                                type="text"
+                                maxLength={40}
+                                value={nombreRapido}
+                                onChange={(e) => setNombreRapido(e.target.value)}
+                                placeholder={t('Tu nombre o apodo')}
+                                aria-label={t('Tu nombre o apodo')}
+                                className={styles.nombreBannerInput}
+                                disabled={guardandoNombre}
                             />
-                        ))}
-                    </div>
-                </section>
-            )}
+                            <Button type="submit" size="sm" disabled={guardandoNombre}>
+                                {guardandoNombre ? t('Guardando…') : t('Guardar')}
+                            </Button>
+                        </form>
+                    </section>
+                )}
 
-            {sinNombreVisible && (
-                <section className={`${styles.nombreBanner} ${styles.areaAviso}`} aria-label={t('Nombre en la clasificatoria')}>
-                    <p className={styles.nombreBannerTexto}>
-                        {t('Apareces como {alias} — Pon tu nombre para la clasificatoria', { alias: yo.alias })}
-                    </p>
-                    <form onSubmit={guardarNombreRapido} className={styles.nombreBannerForm}>
-                        <input
-                            type="text"
-                            maxLength={40}
-                            value={nombreRapido}
-                            onChange={(e) => setNombreRapido(e.target.value)}
-                            placeholder={t('Tu nombre o apodo')}
-                            aria-label={t('Tu nombre o apodo')}
-                            className={styles.nombreBannerInput}
-                            disabled={guardandoNombre}
-                        />
-                        <Button type="submit" size="sm" disabled={guardandoNombre}>
-                            {guardandoNombre ? t('Guardando…') : t('Guardar')}
-                        </Button>
-                    </form>
-                </section>
-            )}
-
-            {yo && yo.posicion && (
-                <section className={`${styles.resumen} ${styles.areaTu}`} aria-label={t('Tu posición actual')}>
-                    <span className={styles.resumenEtiqueta}>{t('Tu posición')}</span>
-                    <div className={styles.resumenFila}>
-                        <span className={styles.resumenPos}>#{yo.posicion}</span>
-                        <span className={styles.resumenTexto}>
-                            <strong>{yo.alias}</strong>
-                            <span>{nombreDelRango(yo.rank_key, yo.rank_division, t)}</span>
-                        </span>
-                        <span className={styles.resumenValor}>{textoValor(valorDe(yo, tab), tab, t, tn)}</span>
-                    </div>
-                    <div className={styles.resumenRival}>
-                        {rival && (
-                            <progress
-                                className={styles.resumenProg}
-                                max={100}
-                                value={avanceAlRival(valorDe(yo, tab), rival.diferencia)}
-                                aria-label={t('Avance hacia el puesto de arriba')}
-                            />
-                        )}
-                        <span className={styles.resumenNota}>
-                            {rival
-                                ? t('A {n} de superar a {alias}', {
-                                    n: textoValor(Number(rival.diferencia) || 0, tab, t, tn),
-                                    alias: rival.alias,
-                                })
-                                : t('En la cima de esta vista')}
-                        </span>
-                    </div>
-                </section>
-            )}
-
-            {tab === 'semanal' && datos?.temporada && podio.length > 0 && (
-                <section className={`${styles.premios} ${styles.areaPremios}`} aria-label={t('Premios de la semana')}>
-                    <h2 className={styles.premiosTitulo}>
-                        <Trophy size={16} strokeWidth={2.25} aria-hidden="true" />
-                        {t('Premios de la semana')}
-                    </h2>
-                    <ol className={styles.premiosLista}>
-                        {bonosPodio.slice(0, 3).map((b, i) => (
-                            <li key={i} className={`${styles.premioFila} ${[styles.premioOro, styles.premioPlata, styles.premioBronce][i]}`}>
-                                <span className={styles.premioPuesto}>{i + 1}</span>
-                                <span className={styles.premioNombre}>{[t('Primer puesto'), t('Segundo puesto'), t('Tercer puesto')][i]}</span>
-                                <span className={styles.premioBono}>{t('+{n} pts', { n: formatNumber(b) })}</span>
-                            </li>
-                        ))}
-                    </ol>
-                    <p className={styles.premiosNota}>
-                        {t('Se cobra con un mínimo de {n} pts al cierre de la semana.', { n: formatNumber(minPodioPts) })}
-                    </p>
-                </section>
-            )}
-
-            {tablaResto.length > 0 && (
-                <section className={`${styles.bloque} ${styles.areaTabla}`} aria-label={t('Tabla de posiciones')}>
-                    <div className={styles.bloqueCabecera}>
-                        <h2 className={styles.bloqueTitulo}>{t('Clasificación')}</h2>
-                        <span className={styles.bloqueSub}>
-                            {tab === 'semanal'
-                                ? t('Top 3 con mínimo {n} pts gana bono semanal', { n: minPodioPts })
-                                : t('Toca cualquier jugador para comparar Cara a Cara')}
-                        </span>
-                    </div>
-                    <div className={styles.listaMarco}>
-                    <div className={styles.listaCabecera} aria-hidden="true">
-                        <span>#</span>
-                        <span className={styles.listaCabeceraJugador}>{t('Jugador')}</span>
-                        <span>{t('Rango')}</span>
-                        <span>{scope === 'global' ? t('País') : ''}</span>
-                        <span>{tab !== 'rachas' ? t('Racha') : ''}</span>
-                        <span className={styles.listaCabeceraValor}>{tab === 'rachas' ? t('Racha') : t('Puntos')}</span>
-                    </div>
-                    <ul className={styles.lista}>
-                        {filasMostradas.map((fila) => (
-                            <li key={fila.user_id} className={styles.listaItem}>
-                                <button
-                                    type="button"
-                                    className={`${styles.fila} ${fila.es_yo ? styles.filaYo : ''}`}
-                                    onClick={() => abrirRival(fila)}
-                                >
-                                    <span className={styles.posNum}>{fila.posicion}</span>
-                                    <Avatar fila={fila} chico />
-                                    <span className={styles.filaInfo}>
-                                        <span className={styles.filaNombreLinea}>
-                                            <span className={styles.filaAlias}>{fila.alias}</span>
-                                            {fila.es_yo && <span className={styles.etiquetaTu}>{t('Tú')}</span>}
-                                        </span>
-                                        <span className={styles.filaMeta}>
-                                            <span className={styles.metaRango}>{nombreDelRango(fila.rank_key, fila.rank_division, t)}</span>
-                                            <span className={styles.metaPais}>{scope === 'global' && fila.country_code ? fila.country_code : ''}</span>
-                                            <span className={styles.metaRacha}>
-                                                {tab !== 'rachas' && fila.racha > 0 ? tn(fila.racha, '{n} día', '{n} días', { n: formatNumber(fila.racha) }) : ''}
-                                            </span>
-                                        </span>
-                                    </span>
-                                    <span className={styles.filaMetrica}>{textoValor(valorDe(fila, tab), tab, t, tn)}</span>
-                                    <ChevronRight size={16} strokeWidth={2.25} className={styles.chevron} aria-hidden="true" />
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                    </div>
-                    {tablaResto.length > FILAS_VISIBLES && (
-                        <button type="button" className={styles.verMas} onClick={() => setVerTodos((v) => !v)} aria-expanded={verTodos}>
-                            {verTodos ? t('Mostrar menos') : t('Ver todos ({n})', { n: tablaResto.length })}
-                            {verTodos
-                                ? <ChevronUp size={16} strokeWidth={2.25} aria-hidden="true" />
-                                : <ChevronDown size={16} strokeWidth={2.25} aria-hidden="true" />}
-                        </button>
+                {/* En el móvil las dos columnas se funden (display: contents) y `order` pone primero TU posición y luego
+                    el podio. En PC: columna principal (podio + tabla) y lateral (tú, misiones, insignias). */}
+                <div className={styles.colPrincipal}>
+                    {cargando && !datos && (
+                        <div className={`${styles.esqueletoLista} ${styles.areaTabla}`} aria-busy="true" aria-label={t('Cargando clasificatoria')}>
+                            {[1, 2, 3, 4].map((k) => <div key={k} className={styles.esqueletoFila} />)}
+                        </div>
                     )}
-                </section>
-            )}
 
-            {(datos?.misiones?.misiones || []).length > 0 && (
-                <section className={`${styles.bloque} ${styles.areaMisiones}`} aria-label={t('Misiones de la semana')}>
-                    <div className={styles.bloqueCabecera}>
-                        <h2 className={styles.bloqueTitulo}>
-                            <Target size={18} strokeWidth={2.25} aria-hidden="true" />
-                            {t('Misiones de la semana')}
-                        </h2>
-                        <span className={styles.bloqueSub}>
-                            {t('{done}/{total} completadas · +{bono} pts', {
-                                done: datos.misiones.completadas || 0,
-                                total: datos.misiones.total || 3,
-                                bono: formatNumber(datos.misiones.bono_semana || 0),
-                            })}
-                        </span>
-                    </div>
-                    <div className={styles.misionesGrid}>
-                        {datos.misiones.misiones.map((m) => {
-                            const info = misionesMeta[m.id] || { titulo: m.id, desc: '' };
-                            return (
-                                <article key={m.id} className={`${styles.misionCard} ${m.completada ? styles.misionHecha : ''}`}>
-                                    <div className={styles.misionTop}>
-                                        <strong className={styles.misionNombre}>{info.titulo}</strong>
-                                        <span className={styles.misionPts}>
-                                            {m.completada ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null} +{m.puntos} pts
-                                        </span>
-                                    </div>
-                                    <span className={styles.misionDesc}>{info.desc}</span>
-                                    <progress className={styles.misionProg} max={m.meta} value={m.progreso} />
-                                    <div className={styles.misionPie}>
-                                        <span>{formatNumber(m.progreso)} / {formatNumber(m.meta)}</span>
-                                        <span>{m.completada ? t('Completada') : t('En curso')}</span>
-                                    </div>
-                                </article>
-                            );
-                        })}
-                    </div>
-                </section>
-            )}
+                    {!cargando && datos && podio.length === 0 && (
+                        <section className={`${styles.estadoCaja} ${styles.areaEscenario}`}>
+                            <Utensils size={28} strokeWidth={2.25} aria-hidden="true" />
+                            <h2 className={styles.estadoTitulo}>{t('Tu tabla está lista para estrenarse')}</h2>
+                            <p className={styles.estadoDesc}>
+                                {t('Registra tu primera comida o vaso de agua hoy para entrar a la clasificatoria de esta semana.')}
+                            </p>
+                            <ComoSumar />
+                        </section>
+                    )}
 
-            {(datos?.insignias || []).length > 0 && (
-                <section className={`${styles.bloque} ${styles.areaInsignias}`} aria-label={t('Vitrina de insignias')}>
-                    <div className={styles.bloqueCabecera}>
-                        <h2 className={styles.bloqueTitulo}>
-                            <Award size={18} strokeWidth={2.25} aria-hidden="true" />
-                            {t('Vitrina de insignias')}
-                        </h2>
-                        <span className={styles.bloqueSub}>
-                            {t('{n} de {total} desbloqueadas', {
-                                n: datos.insignias.filter((i) => i.desbloqueada).length,
-                                total: datos.insignias.length,
-                            })}
-                        </span>
-                    </div>
-                    <div className={styles.insigniasGrid}>
-                        {datos.insignias.map((ins) => {
-                            const info = insigniasMeta[ins.id] || { nombre: ins.id, desc: '', icon: Droplets };
-                            const Icono = ins.desbloqueada ? info.icon : Lock;
-                            return (
-                                <div
-                                    key={ins.id}
-                                    className={`${styles.insigniaCard} ${ins.desbloqueada ? styles.insigniaActiva : styles.insigniaBloqueada}`}
-                                >
-                                    <span className={styles.insigniaIcono}>
-                                        <Icono size={16} strokeWidth={2.25} aria-hidden="true" />
-                                    </span>
-                                    <strong className={styles.insigniaNombre}>{info.nombre}</strong>
-                                    <span className={styles.insigniaDesc}>{info.desc}</span>
-                                    {!ins.desbloqueada && (
-                                        <span className={styles.insigniaAvance}>
-                                            {formatNumber(ins.progreso)} / {formatNumber(ins.meta)}
-                                        </span>
+                    {podio.length > 0 && (
+                        <section className={`${styles.escenario} ${styles.areaEscenario}`} aria-label={t('Podio de líderes')}>
+                            <div className={styles.escenarioGrid}>
+                                {podio.map((fila) => (
+                                    <PuestoDelPodio
+                                        key={fila.user_id}
+                                        fila={fila}
+                                        tab={tab}
+                                        bonos={bonosPodio}
+                                        minimo={minPodioPts}
+                                        onAbrir={abrirRival}
+                                    />
+                                ))}
+                            </div>
+                            {tab === 'semanal' && (
+                                <p className={styles.escenarioNota}>
+                                    <Trophy size={14} strokeWidth={2.25} aria-hidden="true" />
+                                    {t('El top 3 cobra su bono al cierre si llega a {n} pts.', { n: formatNumber(minPodioPts) })}
+                                </p>
+                            )}
+                        </section>
+                    )}
+
+                    {tablaResto.length > 0 && (
+                        <section className={`${styles.bloque} ${styles.areaTabla}`} aria-label={t('Tabla de posiciones')}>
+                            <div className={styles.bloqueCabecera}>
+                                <h2 className={styles.bloqueTitulo}>{t('Clasificación')}</h2>
+                                <span className={styles.bloqueSub}>{t('Toca cualquier jugador para comparar Cara a Cara')}</span>
+                            </div>
+                            <ul className={styles.lista}>
+                                {filasMostradas.map((fila) => (
+                                    <li key={fila.user_id} className={styles.listaItem}>
+                                        <button
+                                            type="button"
+                                            className={`${styles.fila} ${fila.es_yo ? styles.filaYo : ''}`}
+                                            onClick={() => abrirRival(fila)}
+                                        >
+                                            <span className={styles.posNum}>{fila.posicion}</span>
+                                            <Avatar fila={fila} chico />
+                                            <span className={styles.filaInfo}>
+                                                <span className={styles.filaNombreLinea}>
+                                                    <span className={styles.filaAlias}>{fila.alias}</span>
+                                                    {fila.es_yo && <span className={styles.etiquetaTu}>{t('Tú')}</span>}
+                                                </span>
+                                                <span className={styles.filaMeta}>
+                                                    <span>{nombreDelRango(fila.rank_key, fila.rank_division, t)}</span>
+                                                    {scope === 'global' && fila.country_code && <span>{fila.country_code}</span>}
+                                                    {tab !== 'rachas' && fila.racha > 0 && (
+                                                        <span
+                                                            className={styles.metaRacha}
+                                                            title={tn(fila.racha, 'Racha de {n} día', 'Racha de {n} días', { n: formatNumber(fila.racha) })}
+                                                        >
+                                                            <Flame size={12} strokeWidth={2.5} aria-hidden="true" />
+                                                            {formatNumber(fila.racha)}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </span>
+                                            <span className={styles.filaMetrica}>{textoValor(valorDe(fila, tab), tab, t, tn)}</span>
+                                            <ChevronRight size={16} strokeWidth={2.25} className={styles.chevron} aria-hidden="true" />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                            {tablaResto.length > FILAS_VISIBLES && (
+                                <button type="button" className={styles.verMas} onClick={() => setVerTodos((v) => !v)} aria-expanded={verTodos}>
+                                    {verTodos ? t('Mostrar menos') : t('Ver todos ({n})', { n: tablaResto.length })}
+                                    {verTodos
+                                        ? <ChevronUp size={16} strokeWidth={2.25} aria-hidden="true" />
+                                        : <ChevronDown size={16} strokeWidth={2.25} aria-hidden="true" />}
+                                </button>
+                            )}
+                        </section>
+                    )}
+                </div>
+
+                <div className={styles.colLateral}>
+                    {hayTu && (
+                        <TuPosicion
+                            yo={yo}
+                            tab={tab}
+                            total={Number(temporada?.total_jugadores) || 0}
+                            bonos={bonosPodio}
+                            minimo={minPodioPts}
+                            onPrivacidad={() => setPrivacidadAbierta(true)}
+                        />
+                    )}
+
+                    {(datos?.misiones?.misiones || []).length > 0 && (
+                        <section className={`${styles.bloque} ${styles.areaMisiones}`} aria-label={t('Misiones de la semana')}>
+                            <div className={styles.bloqueCabecera}>
+                                <h2 className={styles.bloqueTitulo}>
+                                    <Target size={18} strokeWidth={2.25} aria-hidden="true" />
+                                    {t('Misiones de la semana')}
+                                </h2>
+                                <span className={styles.bloqueSub}>
+                                    {t('{done}/{total} completadas · +{bono} pts', {
+                                        done: datos.misiones.completadas || 0,
+                                        total: datos.misiones.total || 3,
+                                        bono: formatNumber(datos.misiones.bono_semana || 0),
+                                    })}
+                                </span>
+                            </div>
+                            <div className={styles.misionesGrid}>
+                                {datos.misiones.misiones.map((m) => {
+                                    const info = misionesMeta[m.id] || { titulo: m.id, desc: '' };
+                                    return (
+                                        <article key={m.id} className={`${styles.misionCard} ${m.completada ? styles.misionHecha : ''}`}>
+                                            <div className={styles.misionTop}>
+                                                <strong className={styles.misionNombre}>{info.titulo}</strong>
+                                                <span className={styles.misionPts}>
+                                                    {m.completada ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null} +{m.puntos} pts
+                                                </span>
+                                            </div>
+                                            <span className={styles.misionDesc}>{info.desc}</span>
+                                            <div className={styles.misionAvance}>
+                                                <progress className={styles.misionProg} max={m.meta} value={m.progreso} />
+                                                <span>{m.completada ? t('Completada') : `${formatNumber(m.progreso)} / ${formatNumber(m.meta)}`}</span>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    )}
+
+                    {insignias.length > 0 && (
+                        <section className={`${styles.bloque} ${styles.areaInsignias}`} aria-label={t('Insignias')}>
+                            <div className={styles.bloqueCabecera}>
+                                <h2 className={styles.bloqueTitulo}>
+                                    <Award size={18} strokeWidth={2.25} aria-hidden="true" />
+                                    {t('Insignias')}
+                                </h2>
+                                <span className={styles.bloqueSub}>
+                                    {t('{n} de {total} desbloqueadas', { n: insigniasGanadas.length, total: insignias.length })}
+                                </span>
+                            </div>
+                            {insigniasGanadas.length > 0 && (
+                                <ul className={styles.ganadas}>
+                                    {insigniasGanadas.map((ins) => {
+                                        const info = insigniasMeta[ins.id] || { nombre: ins.id, desc: '', icon: Droplets };
+                                        const Icono = info.icon;
+                                        return (
+                                            <li key={ins.id} className={styles.ganada} title={info.desc}>
+                                                <span className={styles.ganadaIcono}><Icono size={14} strokeWidth={2.25} aria-hidden="true" /></span>
+                                                {info.nombre}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            )}
+                            {insigniasProximas.length > 0 && (
+                                <>
+                                    <h3 className={styles.subtitulo}>{t('Próximas insignias')}</h3>
+                                    <ul className={styles.proximas}>
+                                        {insigniasProximas.map((ins) => {
+                                            const info = insigniasMeta[ins.id] || { nombre: ins.id, desc: '', icon: Droplets };
+                                            const Icono = info.icon;
+                                            return (
+                                                <li key={ins.id} className={styles.proxima}>
+                                                    <span className={styles.proximaIcono}><Icono size={16} strokeWidth={2.25} aria-hidden="true" /></span>
+                                                    <span className={styles.proximaTexto}>
+                                                        <span className={styles.proximaLinea}>
+                                                            <strong>{info.nombre}</strong>
+                                                            <span className={styles.proximaCifra}>
+                                                                {formatNumber(ins.progreso)} / {formatNumber(ins.meta)}
+                                                            </span>
+                                                        </span>
+                                                        <span>{info.desc}</span>
+                                                        <progress className={styles.misionProg} max={Number(ins.meta) || 1} value={Number(ins.progreso) || 0} />
+                                                    </span>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                    {insigniasPendientes.length > INSIGNIAS_PROXIMAS && (
+                                        <button type="button" className={styles.verMas} onClick={() => setVerInsignias((v) => !v)} aria-expanded={verInsignias}>
+                                            {verInsignias ? t('Mostrar menos') : t('Ver todas ({n})', { n: insigniasPendientes.length })}
+                                            {verInsignias
+                                                ? <ChevronUp size={16} strokeWidth={2.25} aria-hidden="true" />
+                                                : <ChevronDown size={16} strokeWidth={2.25} aria-hidden="true" />}
+                                        </button>
                                     )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            )}
+                                </>
+                            )}
+                        </section>
+                    )}
+                </div>
             </div>
 
             {duelo && (
