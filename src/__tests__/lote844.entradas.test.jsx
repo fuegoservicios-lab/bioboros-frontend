@@ -125,7 +125,7 @@ function* ficheros(dir) {
         const p = join(dir, nombre);
         if (statSync(p).isDirectory()) {
             if (nombre !== '__tests__') yield* ficheros(p);
-        } else if (/\.(jsx?|tsx?)$/.test(nombre) && !nombre.includes('.test.')) {
+        } else if (/\.(jsx?|tsx?)$/.test(nombre) && !nombre.endsWith('.d.ts') && !nombre.includes('.test.')) {
             yield relative(SRC, p).split(sep).join('/');
         }
     }

@@ -69,6 +69,20 @@ class MiniQueryClient {
 
 export const queryClient = new MiniQueryClient();
 
+const _clearListeners = new Set();
+
+/**
+ * Registra un limpiador adicional (p. ej. appQueryClient de TanStack Query) sin
+ * acoplar el entry eager al peso de @tanstack/react-query.
+ */
+export function registerUserQueryCacheCleaner(fn) {
+  if (typeof fn !== 'function') return () => {};
+  _clearListeners.add(fn);
+  return () => {
+    _clearListeners.delete(fn);
+  };
+}
+
 /**
  * Evicta TODO el estado de servidor cacheado. Se invoca desde el teardown SSOT
  * (AssessmentContext._clearUserScopedCaches), que corre en los 5 paths de logout/
@@ -76,4 +90,11 @@ export const queryClient = new MiniQueryClient();
  */
 export function clearUserQueryCache() {
   queryClient.clear();
+  for (const fn of _clearListeners) {
+    try {
+      fn();
+    } catch {
+      /* best-effort */
+    }
+  }
 }

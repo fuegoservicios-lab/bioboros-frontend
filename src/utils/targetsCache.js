@@ -36,7 +36,24 @@ export function writeTargetsCache(userId, targets) {
     try { safeLocalStorageSet(TARGETS_CACHE_KEY, JSON.stringify({ userId, targets })); } catch { /* best-effort */ }
 }
 
+const _targetsClearListeners = new Set();
+
+export function registerTargetsCacheCleaner(fn) {
+    if (typeof fn !== 'function') return () => {};
+    _targetsClearListeners.add(fn);
+    return () => {
+        _targetsClearListeners.delete(fn);
+    };
+}
+
 export function clearTargetsCache() {
     _memoria = null;
     safeLocalStorageRemove(TARGETS_CACHE_KEY);
+    for (const fn of _targetsClearListeners) {
+        try {
+            fn();
+        } catch {
+            /* best-effort */
+        }
+    }
 }

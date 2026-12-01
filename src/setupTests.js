@@ -1,5 +1,12 @@
 import '@testing-library/jest-dom';
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
+import { clearUserQueryCache } from './queryClient';
+
+afterEach(() => {
+  if (typeof clearUserQueryCache === 'function') {
+    clearUserQueryCache();
+  }
+});
 
 // [P1-NEON-AUTH-MIGRATION · 2026-06-13] src/authClient.js throwea si
 // VITE_NEON_AUTH_URL falta. Lo stubeamos para que cualquier test que importe

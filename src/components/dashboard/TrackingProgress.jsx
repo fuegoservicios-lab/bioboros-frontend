@@ -11,7 +11,7 @@ import DiaryHistory, { DiaryHistoryTrigger } from './DiaryHistory';
 import SemanaEnProgreso from './SemanaEnProgreso';
 import { getCachedMasterList, setCachedMasterList, getCachedDishes, setCachedDishes } from '../../utils/pantryCache';
 import { readFrequentFoodsCache, writeFrequentFoodsCache } from '../../utils/frequentFoodsCache';
-import { safeLocalStorageGet, safeLocalStorageSet, safeLocalStorageRemove } from '../../utils/safeLocalStorage';
+import { safeLocalStorageGet, safeLocalStorageRemove } from '../../utils/safeLocalStorage';
 import { CHAT_MESSAGES_CACHE_KEY } from '../../utils/chatCacheKeys';
 import { consumirAbrirDiasAnteriores } from '../../utils/diasAnteriores';
 import { confirmToast } from '../../utils/confirmToast';
@@ -43,6 +43,13 @@ import { CARBOS_TOPE_FRACCION, GRASAS_TOPE_FRACCION } from '../../utils/juegoPun
 import { useIdsConFoto, useEnlazarFotosDelChat, borrarFotoDeComidaEnSegundoPlano } from '../../hooks/useFotosDeComidas';
 import MiniaturaDeComida from './MiniaturaDeComida';
 import { getBiologicalDateStr } from '../../utils/diaBiologico';
+import {
+    CONSUMED_CACHE_KEY_PREFIX,
+    CONSUMED_DEFAULT,
+    useDeleteConsumedMealMutation,
+    useTodayDiaryQuery,
+} from '../../features/diary/diaryQueries';
+import { useUiStore } from '../../features/ui/uiStore';
 import styles from './TrackingProgress.module.css';
 
 // [P1-COMPARTIR-DIA · 2026-09-23] La hoja se carga al abrirla: canvas + textos no pesan en el panel.
@@ -68,8 +75,8 @@ const FichaDeComida = lazy(() => import('./FichaDeComida'));
 // 24h porque la key tiene la fecha de hoy.
 //
 // Tooltip-anchor: P1-TRACKING-CACHE-CONSUMED.
-const _CONSUMED_CACHE_KEY_PREFIX = 'mealfit_tracking_consumed_';
-const _CONSUMED_DEFAULT = { calories: 0, protein: 0, carbs: 0, fats: 0, meals: [], micros: null, microsCoverage: null };
+const _CONSUMED_CACHE_KEY_PREFIX = CONSUMED_CACHE_KEY_PREFIX;
+const _CONSUMED_DEFAULT = CONSUMED_DEFAULT;
 
 // [P1-DIARY-EDITABLE · 2026-07-28] Lista de comidas registradas hoy dentro de
 // la card. Antes esta card solo exponía `consumed.meals.length` (el conteo);
@@ -124,65 +131,6 @@ const _getConsumedCacheKey = (userId) => {
     if (!userId) return null;
     const dateStr = getBiologicalDateStr();
     return `${_CONSUMED_CACHE_KEY_PREFIX}${userId}_${dateStr}`;
-};
-
-const _readConsumedCache = (key) => {
-    if (!key) return null;
-    const raw = safeLocalStorageGet(key, null);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.calories !== 'number') return null;
-    return { ...parsed, _cacheKey: key };
-};
-
-const _macroNumber = (value) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-};
-
-// [P1-DAILY-NOT-CYCLE · 2026-07-28] Ya NO filtra por `cycle_start_date`. El
-// backend (`GET /api/diary/consumed/{user_id}` → `db_facts.get_consumed_meals_today`)
-// ya acota a `consumed_at >= <inicio del día local> AND < <fin del día local>`
-// (ver `db_facts.py`) — lo que llega en `meals` YA es "hoy", punto. Un filtro
-// adicional por ciclo de plan aquí solo podía RESTAR filas de un conjunto ya
-// correcto: nunca agrega nada que no debiera estar. Pre-fix, ese filtro extra
-// escondía comidas reales del día (una renovación de plan movía
-// `cycle_start_date` a un instante posterior al de una comida ya registrada
-// hoy → "0 comidas registradas hoy" con la fila viva en la DB, inalcanzable
-// desde el botón de borrar de P1-DIARY-EDITABLE porque éste solo puede
-// apuntar a filas que la card renderiza).
-// [P1-PLAN-LOTE-105] Los micros van en el MISMO snapshot que las macros: cada comida trae `micros` (o null) y
-// el total se recalcula aquí (`resumirMicros`, la aritmética de `diary_micros.resumen_micros`), así el borrado
-// optimista deja macros y micros coherentes sin esperar al servidor.
-const _buildConsumedSnapshot = ({ meals, totals, cacheKey }) => {
-    // [P1-PLAN-LOTE-1207 · F3] el panel ampliado lo decide el servidor: se recuerda antes de resumir
-    recordarPanel(totals?.micros_coverage?.panel);
-    if (!Array.isArray(meals)) {
-        return {
-            calories: _macroNumber(totals?.calories),
-            protein: _macroNumber(totals?.protein),
-            carbs: _macroNumber(totals?.carbs),
-            fats: _macroNumber(totals?.healthy_fats ?? totals?.fats),
-            meals: [],
-            micros: totals?.micros || null,
-            microsCoverage: totals?.micros_coverage || { con_datos: 0, total: 0 },
-            _fetched: true,
-            _cacheKey: cacheKey,
-        };
-    }
-
-    const { micros, coverage } = resumirMicros(meals);
-    return {
-        calories: Math.round(meals.reduce((sum, meal) => sum + _macroNumber(meal?.calories), 0)),
-        protein: Math.round(meals.reduce((sum, meal) => sum + _macroNumber(meal?.protein), 0)),
-        carbs: Math.round(meals.reduce((sum, meal) => sum + _macroNumber(meal?.carbs), 0)),
-        fats: Math.round(meals.reduce((sum, meal) => sum + _macroNumber(meal?.healthy_fats ?? meal?.fats), 0)),
-        meals,
-        micros,
-        microsCoverage: coverage,
-        _fetched: true,
-        _cacheKey: cacheKey,
-    };
 };
 
 const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets = null, referenceProfile = null }) => {
@@ -282,63 +230,16 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
     // [P1-PLAN-LOTE-727] la foto que mandaste al chat llega a la ficha aunque salieras antes de que el coach terminara
     useEnlazarFotosDelChat(userId);
 
-    const [consumed, setConsumed] = useState(() => {
-        // [P1-TRACKING-CACHE-CONSUMED · 2026-05-20]
-        // [P3-TRACKING-CACHE-EMPTY-FETCH · 2026-05-27]
-        // Hidratar desde localStorage si hay cache válido para este user+fecha.
-        // Antes solo se persistía cuando había macros >0 — caso "user sin
-        // comidas hoy" volvía a mostrar "Cargando registros..." cada vez que
-        // navegaba entre tabs porque el cache nunca existía. Ahora persistimos
-        // SIEMPRE tras un fetch exitoso (incluso si macros=0), usando un flag
-        // `_fetched` para distinguir "datos fetcheados que dan 0" vs "default
-        // initial state pre-fetch".
-        try {
-            const cached = _readConsumedCache(consumedCacheKey);
-            if (cached) return cached;
-        } catch (_e) { /* fail-open al default */ }
-        return { ..._CONSUMED_DEFAULT, _cacheKey: consumedCacheKey };
-    });
-    // Loading inicial false si hidratamos del cache (no mostrar spinner si
-    // ya hay datos visibles); true solo si arrancamos con default vacío.
-    // [P3-TRACKING-CACHE-EMPTY-FETCH · 2026-05-27] Chequea `_fetched` flag —
-    // así un cache con macros=0 pero _fetched=true cuenta como "ya sé que es 0
-    // para hoy, no muestro loading".
-    const [loading, setLoading] = useState(() => {
-        try {
-            const cached = _readConsumedCache(consumedCacheKey);
-            if (cached?._fetched) return false;
-        } catch (_e) { /* ignore */ }
-        return true;
-    });
-
-    useEffect(() => {
-        try {
-            const cached = _readConsumedCache(consumedCacheKey);
-            if (cached) {
-                setConsumed(cached);
-                setLoading(!cached._fetched);
-                return;
-            }
-        } catch (_e) { /* ignore */ }
-        setConsumed({ ..._CONSUMED_DEFAULT, _cacheKey: consumedCacheKey });
-        setLoading(true);
-    }, [consumedCacheKey]);
-
-    // [P1-TRACKING-CACHE-CONSUMED · 2026-05-20]
-    // [P3-TRACKING-CACHE-EMPTY-FETCH · 2026-05-27]
-    // Persist consumed al change. Persistimos SIEMPRE cuando el objeto tiene
-    // el flag `_fetched: true` (post-fetch del server). El default initial
-    // state NO tiene ese flag → no se persiste → no se sobreescribe el cache
-    // real con un placeholder vacío.
-    useEffect(() => {
-        const key = consumedCacheKey;
-        if (!key) return;
-        if (!consumed || !consumed._fetched) return;
-        if (consumed._cacheKey !== key) return;
-        try {
-            safeLocalStorageSet(key, JSON.stringify(consumed));
-        } catch (_e) { /* ignore */ }
-    }, [consumed, consumedCacheKey]);
+    const dateStr = useMemo(() => getBiologicalDateStr(), [consumedCacheKey]);
+    const {
+        consumed,
+        loading,
+        refetchTodayDiary,
+        applyOptimisticMealAdd,
+        applyOptimisticMealRemove,
+    } = useTodayDiaryQuery({ userId, dateStr, consumedCacheKey, deletedIdsRef });
+    const deleteMealMutation = useDeleteConsumedMealMutation({ userId, dateStr, consumedCacheKey, deletedIdsRef });
+    const pendingMealIds = useUiStore((s) => s.pendingMealIds);
 
     // [P1-TODAY-REMAINING · 2026-07-28] Notifica el snapshot de HOY vía
     // CustomEvent — "Tu Menú" (Dashboard.jsx) necesita la MISMA lista de
@@ -384,83 +285,20 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
 
     useEffect(() => {
         let isMounted = true;
-        
-        const fetchConsumed = async () => {
-            if (!userId || userId === 'guest') {
-                if (isMounted) setLoading(false);
-                return;
-            }
-            try {
-                // Calculate local biological date and timezone offset
-                const now = new Date();
-                const dateStr = getBiologicalDateStr(now);
-                const tzOffset = now.getTimezoneOffset();
 
-                const res = await fetchWithAuth(`/api/diary/consumed/${userId}?date=${dateStr}&tzOffset=${tzOffset}`);
-                const data = await res.json();
-                
-                if (isMounted && data.totals) {
-                    const filtradas = Array.isArray(data.meals)
-                        ? data.meals.filter((m) => !deletedIdsRef.current.has(m?.id))
-                        : data.meals;
-                    // [P1-TRACKING-NEW-PLAN-ZERO · 2026-07-12 · revertido
-                    // P1-DAILY-NOT-CYCLE · 2026-07-28] El endpoint YA acota a
-                    // "hoy" (ver docstring de `_buildConsumedSnapshot`) — no
-                    // hay nada adicional que filtrar por plan aquí.
-                    const nextSnapshot = _buildConsumedSnapshot({
-                        meals: filtradas,
-                        totals: data.totals,
-                        cacheKey: consumedCacheKey,
-                    });
-                    setConsumed((prev) => (
-                        prev && JSON.stringify(prev) === JSON.stringify(nextSnapshot) ? prev : nextSnapshot
-                    ));
-                }
-            } catch (err) {
-                console.error("Error fetching consumed meals:", err);
-            } finally {
-                if (isMounted) setLoading(false);
-            }
-        };
-
-        // Fetch immediately on mount
-        fetchConsumed();
-
-        // [P1-TRACKING-POLLING-REMOVED · 2026-05-20] Polling cada 15s
-        // eliminado. Causa documentada del bug "se la pasa refrescándose":
-        // cada setConsumed({...}) crea un objeto nuevo → React rerender
-        // del card, aunque los 4 valores numéricos sean iguales. Resultado
-        // visible: flicker sutil cada 15s sin razón aparente, molestia UX
-        // reportada 2026-05-20.
-        //
-        // Reemplazo: 2 triggers reactivos (sin polling):
-        //   - `mealfit:refresh-inventory` custom event que AgentPage dispara
-        //     cuando el LLM emite `[UI_ACTION: REFRESH_INVENTORY]` tras
-        //     log_consumed_meal/modify_pantry_inventory/mark_shopping_list_purchased.
-        //     Cubre el caso "user registra comida desde el chat" (~99% del uso).
-        //   - `visibilitychange` cuando el tab vuelve a ser visible. Cubre
-        //     mutaciones cross-tab/cross-device (user logueó comida desde
-        //     otro browser, o desde el endpoint /api/diary/consumed directo).
-        //
-        // Mismo patrón que `WaterTracker.jsx` (P3-WATER-TRACKER).
+        // [P1-TRACKING-POLLING-REMOVED · 2026-05-20] Polling cada 15s eliminado;
+        // triggers reactivos vía CustomEvents + `visibilitychange` + TanStack Query.
         const onAgentRefreshInventory = (e) => {
             if (!isMounted) return;
             const optMeal = e?.detail?.optimisticMeal;
             if (optMeal && optMeal.id) {
-                setConsumed((prev) => {
-                    const existing = Array.isArray(prev?.meals) ? prev.meals : [];
-                    if (existing.some((m) => m?.id === optMeal.id)) return prev;
-                    return _buildConsumedSnapshot({
-                        meals: [optMeal, ...existing],
-                        cacheKey: consumedCacheKey,
-                    });
-                });
+                applyOptimisticMealAdd(optMeal);
             }
-            fetchConsumed();
+            void refetchTodayDiary();
         };
         const onVisibilityChange = () => {
             if (isMounted && document.visibilityState === 'visible') {
-                fetchConsumed();
+                void refetchTodayDiary();
             }
         };
         // [P1-PLAN-LOTE-105] El diario de días anteriores también borra (cualquier día, hoy incluido) y avisa
@@ -470,12 +308,9 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
                 const deletedId = e.detail.deletedMeal.id;
                 deletingIdsRef.current.add(deletedId);
                 deletedIdsRef.current.add(deletedId);
-                setConsumed((prev) => _buildConsumedSnapshot({
-                    meals: (prev?.meals || []).filter((m) => m.id !== deletedId),
-                    cacheKey: consumedCacheKey,
-                }));
+                applyOptimisticMealRemove(deletedId);
             }
-            if (isMounted && e?.detail?.source !== 'tracking-progress') fetchConsumed();
+            if (isMounted && e?.detail?.source !== 'tracking-progress') void refetchTodayDiary();
         };
         window.addEventListener('mealfit:refresh-inventory', onAgentRefreshInventory);
         // [P1-PLAN-LOTE-688] …y al acabar CADA turno del coach: si el modelo anota sin la etiqueta de refresco, el
@@ -484,6 +319,18 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
         window.addEventListener('mealfit:diary-changed', onDiaryChanged);
         document.addEventListener('visibilitychange', onVisibilityChange);
 
+        return () => {
+            isMounted = false;
+            window.removeEventListener('mealfit:refresh-inventory', onAgentRefreshInventory);
+            window.removeEventListener('mealfit:chat-turn-done', onAgentRefreshInventory);
+            window.removeEventListener('mealfit:diary-changed', onDiaryChanged);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+    }, [applyOptimisticMealAdd, applyOptimisticMealRemove, refetchTodayDiary]);
+
+    useEffect(() => {
+        if (!userId || userId === 'guest') return undefined;
+        let isMounted = true;
         const timer = window.setTimeout(() => {
             if (!isMounted) return;
             const jobs = [];
@@ -517,12 +364,8 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
         return () => {
             isMounted = false;
             window.clearTimeout(timer);
-            window.removeEventListener('mealfit:refresh-inventory', onAgentRefreshInventory);
-            window.removeEventListener('mealfit:chat-turn-done', onAgentRefreshInventory);
-            window.removeEventListener('mealfit:diary-changed', onDiaryChanged);
-            document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [userId, consumedCacheKey]);
+    }, [userId]);
 
     // [SEMANA-EN-PROGRESO · 2026-11-26] Al tocar un día anterior en la tira semanal, la lista de comidas de abajo
     // debe mostrar ESE día (y nunca dejar visible la lista de hoy bajo la cabecera del día elegido).
@@ -543,6 +386,8 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
                 const res = await fetchWithAuth(`/api/diary/consumed/${userId}?date=${targetIso}&tzOffset=${tzOffset}`);
                 const data = await res.json();
                 if (!isMounted) return;
+                const totals = data?.totals;
+                recordarPanel(totals?.micros_coverage?.panel);
                 const meals = Array.isArray(data?.meals)
                     ? data.meals.filter((m) => !deletedIdsRef.current.has(m?.id))
                     : [];
@@ -579,7 +424,7 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
     // reversa.
     // [P1-PLAN-LOTE-721] Devuelve true si se borró (la ficha se cierra entonces) y borra también la foto del dispositivo.
     const handleDeleteMeal = useCallback(async (meal) => {
-        if (!meal?.id || deletingMealId || deletingIdsRef.current.has(meal.id)) return false;
+        if (!meal?.id || deletingMealId || deletingIdsRef.current.has(meal.id) || pendingMealIds[meal.id]) return false;
         deletingIdsRef.current.add(meal.id);
 
         const ok = await confirmToast(
@@ -592,51 +437,43 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
         }
 
         const isPastMeal = Boolean(viewingPastDay && selectedDayState.meals.some((m) => m.id === meal.id));
+        const prevPastMeals = isPastMeal ? selectedDayState.meals : null;
+        if (isPastMeal) {
+            setSelectedDayState((prev) => ({
+                ...prev,
+                meals: (prev?.meals || []).filter((m) => m.id !== meal.id),
+            }));
+        }
         setDeletingMealId(meal.id);
         try {
             const sid = safeLocalStorageGet('mealfit_current_session', null);
-            const delUrl = sid
-                ? `/api/diary/consumed/${meal.id}?session_id=${encodeURIComponent(sid)}`
-                : `/api/diary/consumed/${meal.id}`;
-            const res = await fetchWithAuth(delUrl, { method: 'DELETE' });
-            const alreadyGone = res.status === 404;
-            const data = await res.json().catch(() => ({}));
-            if (!alreadyGone && (!res.ok || !data?.success)) {
-                throw new Error(data?.detail || data?.message || t('No se pudo eliminar la comida.'));
-            }
-            deletedIdsRef.current.add(meal.id);
+            const result = await deleteMealMutation.mutateAsync({
+                meal,
+                sessionId: sid || null,
+                isPastMeal,
+                fallbackError: t('No se pudo eliminar la comida.'),
+            });
 
-            // Recalcula totales/count con la fila ya fuera — mismo builder
-            // que usa el fetch inicial, así el resultado es idéntico al que
-            // devolvería un refetch (sin esperar el roundtrip).
             // [P1-PLAN-LOTE-103] «Micros de hoy» y el dashboard del plan (useTodaysConsumedMeals) vuelven a pedir el día.
             try { window.dispatchEvent(new CustomEvent('mealfit:diary-changed', { detail: { source: 'tracking-progress', userId, isPastDay: isPastMeal, deletedMeal: { id: meal.id, name: meal.meal_name } } })); } catch { /* best-effort */ }
             safeLocalStorageRemove(CHAT_MESSAGES_CACHE_KEY);
             window.dispatchEvent(new Event('mealfit:refresh-chat'));
-            if (isPastMeal) {
-                setSelectedDayState((prev) => ({
-                    ...prev,
-                    meals: (prev?.meals || []).filter((m) => m.id !== meal.id),
-                }));
-            } else {
-                setConsumed((prev) => _buildConsumedSnapshot({
-                    meals: (prev?.meals || []).filter((m) => m.id !== meal.id),
-                    cacheKey: consumedCacheKey,
-                }));
-            }
             setFichaMeal((cur) => (cur?.id === meal.id ? null : cur));
             borrarFotoDeComidaEnSegundoPlano(userId, meal.id);
-            void alreadyGone; // [P1-PLAN-LOTE-1183] sin aviso: el cambio ya se ve en pantalla (regla de P1-PLAN-LOTE-1181)
+            void result?.alreadyGone; // [P1-PLAN-LOTE-1183] sin aviso: el cambio ya se ve en pantalla (regla de P1-PLAN-LOTE-1181)
             return true;
         } catch (err) {
             deletingIdsRef.current.delete(meal.id);
+            if (isPastMeal && prevPastMeals) {
+                setSelectedDayState((prev) => ({ ...prev, meals: prevPastMeals }));
+            }
             console.error('Error eliminando comida del diario:', err);
             toast.error(t('No se pudo eliminar la comida. Intenta de nuevo.'));
             return false;
         } finally {
             setDeletingMealId(null);
         }
-    }, [deletingMealId, consumedCacheKey, t, userId, viewingPastDay, selectedDayState.meals]);
+    }, [deletingMealId, pendingMealIds, t, userId, viewingPastDay, selectedDayState.meals, deleteMealMutation]);
 
     // Funciones Helper para calcular Progreso
     // [P1-DIARY-HISTORY · 2026-07-31]
@@ -994,9 +831,9 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
                                                     className={styles.mealDeleteBtn}
                                                     aria-label={t('Eliminar {nombre} del diario', { nombre: nombreDeRegistro(meal.meal_name, planData, t) })}
                                                     onClick={() => handleDeleteMeal(meal)}
-                                                    disabled={deletingMealId === meal.id}
+                                                    disabled={deletingMealId === meal.id || pendingMealIds[meal.id] === 'deleting'}
                                                 >
-                                                    {deletingMealId === meal.id
+                                                    {deletingMealId === meal.id || pendingMealIds[meal.id] === 'deleting'
                                                         ? <Loader2 size={16} className="spin-animation" aria-hidden="true" />
                                                         : <Trash2 size={16} strokeWidth={2.5} aria-hidden="true" />}
                                                 </button>
@@ -1066,9 +903,9 @@ const TrackingProgress = ({ planData, userId, flatOnMobile = false, microTargets
                                                             className={styles.mealDeleteBtn}
                                                             aria-label={t('Eliminar {nombre} del diario', { nombre: nombreDeRegistro(comp.meal_name, planData, t) })}
                                                             onClick={() => handleDeleteMeal(comp)}
-                                                            disabled={deletingMealId === comp.id}
+                                                            disabled={deletingMealId === comp.id || pendingMealIds[comp.id] === 'deleting'}
                                                         >
-                                                            {deletingMealId === comp.id
+                                                            {deletingMealId === comp.id || pendingMealIds[comp.id] === 'deleting'
                                                                 ? <Loader2 size={16} className="spin-animation" aria-hidden="true" />
                                                                 : <Trash2 size={16} strokeWidth={2.5} aria-hidden="true" />}
                                                         </button>

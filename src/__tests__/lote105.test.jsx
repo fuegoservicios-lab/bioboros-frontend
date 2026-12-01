@@ -104,10 +104,11 @@ describe('la tarjeta fusionada', () => {
         await screen.findByText('Con datos de 1 de 2 comidas');
         // [SEMANA-EN-PROGRESO] «Tu semana» pide además el rango de días (`/consumed-range/`): aquí se cuenta el DÍA.
         const delDia = () => fetchWithAuth.mock.calls.filter((c) => String(c[0]).startsWith('/api/diary/consumed/')).length;
-        const antes = fetchWithAuth.mock.calls.length;
+        const delDiaYLaTira = () => fetchWithAuth.mock.calls.filter((c) => /^\/api\/(?:diary\/consumed|progress\/)/.test(String(c[0]))).length;
+        const antes = delDiaYLaTira();
         const antesDelDia = delDia();
         await act(async () => { window.dispatchEvent(new CustomEvent('mealfit:diary-changed', { detail: { source: 'tracking-progress' } })); });
-        expect(fetchWithAuth.mock.calls.length).toBe(antes);            // ni el día ni la tira
+        expect(delDiaYLaTira()).toBe(antes);            // ni el día ni la tira
         await act(async () => { window.dispatchEvent(new CustomEvent('mealfit:diary-changed', { detail: { source: 'diary-history', date: hoyISO() } })); });
         await waitFor(() => expect(delDia()).toBe(antesDelDia + 1));
     });

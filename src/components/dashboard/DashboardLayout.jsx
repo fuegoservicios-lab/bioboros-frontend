@@ -69,6 +69,7 @@ import styles from './DashboardLayout.module.css';
 import Wordmark from '../common/Wordmark';
 import NotaAvisoMedico from '../common/NotaAvisoMedico';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import AppQueryProvider from '../../features/query/AppQueryProvider';
 
 const DashboardLayout = ({ children, noPaddingMobile = false }) => {
     const t = useT();
@@ -259,6 +260,7 @@ const DashboardLayout = ({ children, noPaddingMobile = false }) => {
         : null;
 
     return (
+        <AppQueryProvider>
         <MotionConfig reducedMotion="user">
         <div className={`${styles.container} ${isSettings ? styles.standalonePage : ''}`}>
 
@@ -692,6 +694,7 @@ const DashboardLayout = ({ children, noPaddingMobile = false }) => {
             )}
         </div>
         </MotionConfig>
+        </AppQueryProvider>
     );
 };
 

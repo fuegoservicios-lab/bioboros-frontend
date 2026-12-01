@@ -51,7 +51,8 @@ import { unidadesParaIngrediente, gramosAUnidad, unidadAGramos, atajosParaUnidad
 import { mealDisplay, langDeCampo } from '../../utils/displayMeal';
 import { numberRecipeSteps, parseRecipeStep, glossAnnotationLabel } from '../../utils/recipeSteps';
 import { mensajeDeError } from '../../utils/errorCopy';
-import { isSameBiologicalDay, isPreviousBiologicalDay } from '../../utils/diaBiologico';
+import { isSameBiologicalDay, isPreviousBiologicalDay, getBiologicalDateStr } from '../../utils/diaBiologico';
+import { CONSUMED_CACHE_KEY_PREFIX, useAdjustMealGramsMutation } from '../../features/diary/diaryQueries';
 import MicrosList from './MicrosList';
 import styles from './FichaDeComida.module.css';
 
@@ -331,6 +332,15 @@ const FichaDeComida = ({ meal, userId, metas = null, microMetas = null, onClose,
     // [P1-PLAN-LOTE-1039 · A-41] La foto no sabe cuánto pesaba la pechuga; quien se la comió, sí. Cada toque manda los
     // gramos NUEVOS de esa pieza y el servidor mueve los totales lo que la pieza aporta según el catálogo (sin IA).
     // [1098] `gramos` (número) o `{ cantidad }` para un renglón sin gramos
+    // [Fase 2] Sincroniza los totales con TanStack Query (`useAdjustMealGramsMutation`) con rollback si falla.
+    const biologicalDateStr = useMemo(() => getBiologicalDateStr(), []);
+    const consumedCacheKey = userId ? `${CONSUMED_CACHE_KEY_PREFIX}${userId}_${biologicalDateStr}` : null;
+    const adjustGramsMutation = useAdjustMealGramsMutation({
+        userId,
+        dateStr: biologicalDateStr,
+        consumedCacheKey,
+    });
+
     const ajustar = async (indice, gramos) => {
         if (ajustando !== null || !meal?.id) return;
         setAjustando(indice);
@@ -338,13 +348,27 @@ const FichaDeComida = ({ meal, userId, metas = null, microMetas = null, onClose,
             const sid = safeLocalStorageGet('mealfit_current_session', null);
             const cuerpo = typeof gramos === 'object' ? { indice, ...gramos } : { indice, gramos };
             if (sid) cuerpo.session_id = sid;
-            const res = await fetchWithAuth(`/api/diary/consumed/${meal.id}/gramos`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(cuerpo),
+
+            const lineaActual = lineas[indice];
+            let optimisticTotals;
+            if (
+                typeof gramos === 'number' &&
+                Number.isFinite(lineaActual?.ajustable_g) &&
+                lineaActual.ajustable_g > 0 &&
+                Number.isFinite(lineaActual?.kcal)
+            ) {
+                const factor = gramos / lineaActual.ajustable_g;
+                const baseCal = num(vivo?.calories);
+                optimisticTotals = {
+                    calories: Math.max(0, Math.round(baseCal + lineaActual.kcal * (factor - 1))),
+                };
+            }
+
+            const data = await adjustGramsMutation.mutateAsync({
+                mealId: meal.id,
+                payload: cuerpo,
+                optimisticTotals,
             });
-            const data = await res.json().catch(() => null);
-            if (!res.ok || !data?.success || !data.meal) throw new Error('ajuste');
             setDetalle({ estado: 'listo', meal: data.meal });
             setTotales({
                 calories: data.meal.calories, protein: data.meal.protein,
