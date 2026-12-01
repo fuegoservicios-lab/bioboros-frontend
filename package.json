@@ -26,7 +26,9 @@
     "test:e2e:install": "playwright install --with-deps chromium firefox webkit",
     "check:bundle-size": "node scripts/check-agent-bundle-size.mjs",
     "check:presupuestos": "node scripts/presupuestos.mjs --gate",
-    "typecheck": "tsc --noEmit"
+    "api:types": "node scripts/generate-api-types.mjs",
+    "typecheck:strict": "tsc -p tsconfig.strict.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.strict.json --noEmit"
   },
   "overrides": {
     "jspdf": "^4.2.1",
@@ -88,6 +90,7 @@
     "globals": "^16.5.0",
     "jsdom": "^29.0.2",
     "msw": "^2.15.0",
+    "openapi-typescript": "^7.13.0",
     "terser": "^5.46.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
