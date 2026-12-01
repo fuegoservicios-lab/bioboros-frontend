@@ -805,15 +805,25 @@
 }
 .mf-toast svg { color: var(--mf-secondary); flex-shrink: 0; }
 
-/* [P1-IOS-NATIVE-SHELL · 2026-08-21] Sign in with Apple: negro sobre blanco (guía de Apple). */
+/* [P1-APPLE-SIGNIN-HIG · 2026-12-01] Sign in with Apple sobre fondo oscuro (--mf-bg: #080C16):
+   estilo oficial blanco de Apple HIG (#FFFFFF con icono y texto #000000) para que se distinga
+   inequívocamente como botón con contraste >18:1 y misma prominencia que Google (Guideline 4). */
 .mf-btn--apple {
-    background: #000;
-    color: #fff;
-    border: 1px solid #000;
-    margin-top: 0.5rem;
+  background: #FFFFFF;
+  color: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  min-height: 44px;
+  margin-top: 0;
 }
 .mf-btn--apple:hover:not(:disabled) {
-    background: #1a1a1a;
+  background: #F2F2F7;
+  border-color: #FFFFFF;
+}
+.mf-btn--apple:active:not(:disabled) {
+  background: #E5E5EA;
+}
+.mf-auth-sheet .mf-btn--apple {
+  border-color: rgba(0, 0, 0, 0.16);
 }
 
 /* [P2-I18N-SIN-SELECTOR-ANTES-DE-TENER-CUENTA · 2026-08-23] marca a la izquierda, idioma a la derecha */
