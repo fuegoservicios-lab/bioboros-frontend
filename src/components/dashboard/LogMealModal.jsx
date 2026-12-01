@@ -57,7 +57,15 @@ import { CHAT_MESSAGES_CACHE_KEY } from '../../utils/chatCacheKeys';
 import {
     getCachedMasterList, setCachedMasterList, getCachedDishes, setCachedDishes,
 } from '../../utils/pantryCache';
-import { searchFoods, previewLine, unitsFor, defaultUnitFor, defaultQtyFor } from '../../features/food-search';
+import {
+    searchFoods,
+    searchRemoteFoods,
+    mergeLocalAndRemoteFoodResults,
+    previewLine,
+    unitsFor,
+    defaultUnitFor,
+    defaultQtyFor,
+} from '../../features/food-search';
 import { fusionarLineasEstimadas, lineasDelPlatoDescrito } from '../../utils/platoDescrito';
 // [P1-PLAN-LOTE-225] Las líneas que no estaban en la Nevera, en el idioma del usuario.
 import { lineaDeIngredienteVisible } from '../../utils/nombresDeAlimentos';
@@ -176,6 +184,7 @@ const LogMealModal = ({ onScan, onClose, initialMealType = null, initialDaysAgo 
     const [describiendo, setDescribiendo] = useState(null);
     const [calculando, setCalculando] = useState(false);
     const [barcodeOpen, setBarcodeOpen] = useState(false);
+    const [remoteResults, setRemoteResults] = useState([]);
     const inputRef = useRef(null);
     const plateSectionRef = useRef(null);
 
@@ -257,9 +266,48 @@ const LogMealModal = ({ onScan, onClose, initialMealType = null, initialDaysAgo 
         return () => { vivo = false; };
     }, [uid]);
 
-    const resultados = useMemo(
+    const resultadosLocales = useMemo(
         () => searchFoods(query, foods, dishes, 10),
         [query, foods, dishes],
+    );
+
+    // [P1-PLAN-LOTE-1231 · F11] Complementa el catálogo local (0 ms) con búsqueda multi-idioma
+    // debounced sobre los 26.000+ alimentos y productos de Neon (`GET /api/diary/foods/search`).
+    useEffect(() => {
+        const q = String(query || '').trim();
+        if (q.length < 2) {
+            setRemoteResults([]);
+            return undefined;
+        }
+        const ctrl = new AbortController();
+        const timerId = setTimeout(() => {
+            searchRemoteFoods({
+                query: q,
+                locale: getLocale(),
+                country: userProfile?.country || undefined,
+                limit: 12,
+                signal: ctrl.signal,
+            })
+                .then((items) => {
+                    if (!ctrl.signal.aborted) {
+                        setRemoteResults(items);
+                    }
+                })
+                .catch(() => {
+                    if (!ctrl.signal.aborted) {
+                        setRemoteResults([]);
+                    }
+                });
+        }, 220);
+        return () => {
+            ctrl.abort();
+            clearTimeout(timerId);
+        };
+    }, [query, userProfile?.country]);
+
+    const resultados = useMemo(
+        () => mergeLocalAndRemoteFoodResults(resultadosLocales, remoteResults, 14),
+        [resultadosLocales, remoteResults],
     );
 
     const totales = useMemo(() => {

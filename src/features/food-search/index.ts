@@ -24,6 +24,14 @@ export {
     registerWasmFoodSearchEngine,
 };
 export { defaultQtyFor, defaultUnitFor, previewLine, unitsFor };
+export {
+    searchRemoteFoods,
+    mergeLocalAndRemoteFoodResults,
+} from './remoteFoodSearchApi';
+export type {
+    RemoteFoodSearchParams,
+    RemoteFoodSearchItem,
+} from './remoteFoodSearchApi';
 
 export function rankOf(haystackNorm: string, qNorm: string): number {
     const engine = getActiveFoodSearchEngine();
