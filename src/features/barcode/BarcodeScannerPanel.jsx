@@ -2,7 +2,13 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { ScanBarcode, Camera, X, Plus, Loader2, Search } from 'lucide-react';
 import { parseBarcodePayload } from './gtinValidator';
-import { detectBarcodeCapabilities, scanVideoElementOnce } from './scannerAdapter';
+import {
+    bootstrapNativeBarcodeScanner,
+    detectBarcodeCapabilities,
+    hasRegisteredBarcodeScannerProvider,
+    scanBarcodeNativeOrWeb,
+    scanVideoElementOnce,
+} from './scannerAdapter';
 import { lookupBarcodeProduct } from './barcodeApi';
 import { useT } from '../../i18n';
 import styles from './BarcodeScannerPanel.module.css';
@@ -59,11 +65,13 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
     const streamRef = useRef(null);
 
     const caps = useMemo(() => detectBarcodeCapabilities(), []);
+    const canUseNative = Boolean(caps.nativePlugin || hasRegisteredBarcodeScannerProvider());
     const canUseWebCam = Boolean(
         caps.webBarcodeDetector &&
             typeof navigator !== 'undefined' &&
             navigator.mediaDevices?.getUserMedia,
     );
+    const canScanWithCamera = canUseNative || canUseWebCam;
 
     const parsedCode = useMemo(() => parseBarcodePayload(code), [code]);
 
@@ -124,8 +132,42 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
     };
 
     const startCamera = async () => {
-        if (!canUseWebCam) return;
+        if (!canScanWithCamera) return;
         setErrorMsg('');
+
+        if (canUseNative && bootstrapNativeBarcodeScanner()) {
+            try {
+                const scanRes = await scanBarcodeNativeOrWeb();
+                if (scanRes.ok && scanRes.validation?.canonicalEan13) {
+                    const detected = scanRes.validation.canonicalEan13;
+                    setCode(detected);
+                    handleLookup(detected);
+                    return;
+                }
+                if (scanRes.reason === 'cancelled') {
+                    return;
+                }
+                if (scanRes.reason === 'permission_denied') {
+                    setErrorMsg(t('No pudimos abrir la cámara; escribe los dígitos del código debajo.'));
+                    return;
+                }
+                if (scanRes.reason === 'invalid_code') {
+                    setErrorMsg(t('Ingresa un código de barras válido (8, 12, 13 o 14 dígitos).'));
+                    return;
+                }
+                if (!canUseWebCam) {
+                    setErrorMsg(t('No pudimos abrir la cámara; escribe los dígitos del código debajo.'));
+                    return;
+                }
+            } catch {
+                if (!canUseWebCam) {
+                    setErrorMsg(t('No pudimos abrir la cámara; escribe los dígitos del código debajo.'));
+                    return;
+                }
+            }
+        }
+
+        if (!canUseWebCam) return;
         try {
             const stream = await navigator.mediaDevices.getUserMedia({
                 video: { facingMode: 'environment' },
@@ -192,7 +234,7 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
                 </button>
             </div>
 
-            {canUseWebCam && (
+            {canScanWithCamera && (
                 <div className={styles.cameraRow}>
                     {!cameraOn ? (
                         <button type="button" className={styles.camBtn} onClick={startCamera}>

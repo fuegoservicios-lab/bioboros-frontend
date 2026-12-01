@@ -1,5 +1,6 @@
 /**
- * [Fase 4] Adaptador de capacidades de escaneo de código de barras (Capacitor MLKit / Web BarcodeDetector).
+ * [Fase 4 / F9 / F10 · P1-PLAN-LOTE-1230] Adaptador de capacidades de escaneo de código de barras
+ * (Capacitor BarcodeScanner nativo iOS SPM + Android MLKit, Web BarcodeDetector).
  */
 import { parseBarcodePayload } from './gtinValidator';
 import type {
@@ -24,14 +25,85 @@ interface ScannerWindowLike extends Window {
     BarcodeDetector?: BarcodeDetectorConstructorLike;
     Capacitor?: {
         isPluginAvailable?: (name: string) => boolean;
+        isNativePlatform?: () => boolean;
     };
 }
+
+export interface CapacitorBarcodeScannerModuleLike {
+    CapacitorBarcodeScanner: {
+        scanBarcode(options: {
+            hint: number;
+            cameraDirection?: number;
+            scanOrientation?: number;
+            android?: { scanningLibrary?: string };
+        }): Promise<{ ScanResult?: string | null } | null>;
+    };
+    CapacitorBarcodeScannerTypeHint?: { ALL?: number };
+    CapacitorBarcodeScannerCameraDirection?: { BACK?: number };
+    CapacitorBarcodeScannerScanOrientation?: { ADAPTIVE?: number };
+    CapacitorBarcodeScannerAndroidScanningLibrary?: { MLKIT?: string };
+}
+
+export type CapacitorBarcodeModuleLoader = () => Promise<CapacitorBarcodeScannerModuleLike>;
 
 let customScannerProvider: BarcodeScannerProvider | null = null;
 
 /** Inyecta un proveedor de escáner nativo o de prueba (`null` para limpiar). */
 export function registerBarcodeScannerProvider(provider: BarcodeScannerProvider | null): void {
     customScannerProvider = provider;
+}
+
+/** Indica si existe un proveedor de escáner registrado actualmente. */
+export function hasRegisteredBarcodeScannerProvider(): boolean {
+    return customScannerProvider !== null;
+}
+
+/**
+ * Construye el proveedor nativo basado en `@capacitor/barcode-scanner` (iOS SPM + Android MLKit).
+ * Se carga perezosamente para no penalizar el bundle web ni fallar si el binario nativo no lo trae.
+ */
+export function createCapacitorBarcodeScannerProvider(
+    loader: CapacitorBarcodeModuleLoader = () => import('@capacitor/barcode-scanner'),
+): BarcodeScannerProvider {
+    return {
+        source: 'capacitor',
+        async scan() {
+            try {
+                const mod = await loader();
+                const scanner = mod?.CapacitorBarcodeScanner;
+                if (!scanner || typeof scanner.scanBarcode !== 'function') {
+                    return { cancelled: true };
+                }
+                const hint = mod.CapacitorBarcodeScannerTypeHint?.ALL ?? 17;
+                const cameraDirection = mod.CapacitorBarcodeScannerCameraDirection?.BACK ?? 1;
+                const scanOrientation = mod.CapacitorBarcodeScannerScanOrientation?.ADAPTIVE ?? 3;
+                const mlkit = mod.CapacitorBarcodeScannerAndroidScanningLibrary?.MLKIT ?? 'mlkit';
+
+                const outcome = await scanner.scanBarcode({
+                    hint,
+                    cameraDirection,
+                    scanOrientation,
+                    android: { scanningLibrary: mlkit },
+                });
+                const rawValue = typeof outcome?.ScanResult === 'string' ? outcome.ScanResult.trim() : '';
+                if (!rawValue) {
+                    return { cancelled: true };
+                }
+                return { rawValue };
+            } catch (err: unknown) {
+                const msg = String(
+                    (err as { message?: unknown; code?: unknown } | null)?.message ??
+                        (err as { code?: unknown } | null)?.code ??
+                        err ??
+                        '',
+                ).toLowerCase();
+                if (msg.includes('permission') || msg.includes('denied') || msg.includes('0007')) {
+                    return { denied: true };
+                }
+                return { cancelled: true };
+            }
+        },
+    };
 }
 
 /** Detecta sin efectos secundarios si el dispositivo soporta escaneo nativo o Web `BarcodeDetector`. */
@@ -41,7 +113,8 @@ export function detectBarcodeCapabilities(): BarcodeScannerCapabilities {
     }
     const win = window as ScannerWindowLike;
     const nativePlugin = Boolean(
-        win.Capacitor?.isPluginAvailable?.('BarcodeScanner') ||
+        win.Capacitor?.isPluginAvailable?.('CapacitorBarcodeScanner') ||
+            win.Capacitor?.isPluginAvailable?.('BarcodeScanner') ||
             win.Capacitor?.isPluginAvailable?.('MLKitBarcodeScanner'),
     );
     const webBarcodeDetector = typeof win.BarcodeDetector === 'function';
@@ -50,6 +123,21 @@ export function detectBarcodeCapabilities(): BarcodeScannerCapabilities {
         webBarcodeDetector,
         available: nativePlugin || webBarcodeDetector || customScannerProvider !== null,
     };
+}
+
+/**
+ * Registra automáticamente el proveedor nativo de Capacitor cuando el plugin está disponible en el binario.
+ * Retorna `true` si hay un proveedor listo para `scanBarcodeNativeOrWeb()`.
+ */
+export function bootstrapNativeBarcodeScanner(loader?: CapacitorBarcodeModuleLoader): boolean {
+    if (customScannerProvider !== null) {
+        return true;
+    }
+    if (!detectBarcodeCapabilities().nativePlugin) {
+        return false;
+    }
+    registerBarcodeScannerProvider(createCapacitorBarcodeScannerProvider(loader));
+    return true;
 }
 
 /** Ejecuta un escaneo de código de barras con validación GS1 estricta (fail-closed si no hay proveedor). */

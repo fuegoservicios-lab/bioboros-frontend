@@ -1,6 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import BarcodeScannerPanel, { buildEntryFromBrandedProduct } from '../features/barcode/BarcodeScannerPanel';
+import {
+    createCapacitorBarcodeScannerProvider,
+    detectBarcodeCapabilities,
+    registerBarcodeScannerProvider,
+    scanBarcodeNativeOrWeb,
+} from '../features/barcode';
 import { I18nProvider } from '../i18n';
 
 vi.mock('../features/barcode/barcodeApi', () => ({
@@ -16,9 +22,21 @@ const renderPanel = (onAddProduct = vi.fn(), onClose = vi.fn()) =>
         </I18nProvider>,
     );
 
-describe('BarcodeScannerPanel (F9)', () => {
+describe('BarcodeScannerPanel (F9 + F10 Capacitor native plugin)', () => {
+    const origCapacitor = window.Capacitor;
+
     beforeEach(() => {
         vi.clearAllMocks();
+        registerBarcodeScannerProvider(null);
+    });
+
+    afterEach(() => {
+        registerBarcodeScannerProvider(null);
+        if (origCapacitor === undefined) {
+            delete window.Capacitor;
+        } else {
+            window.Capacitor = origCapacitor;
+        }
     });
 
     it('validates GS1 code, looks up product, and adds product:<barcode> line to plate', async () => {
@@ -71,5 +89,96 @@ describe('BarcodeScannerPanel (F9)', () => {
         expect(entry.item.portions).toEqual([
             { unit: 'g', label: 'g', grams_per_qty: 1, default: true },
         ]);
+    });
+
+    it('createCapacitorBarcodeScannerProvider handles valid EAN-13, cancel, permission denied, and invalid code', async () => {
+        window.Capacitor = {
+            isPluginAvailable: (name) => name === 'CapacitorBarcodeScanner',
+        };
+        expect(detectBarcodeCapabilities().nativePlugin).toBe(true);
+
+        // 1. Valid scan
+        registerBarcodeScannerProvider(
+            createCapacitorBarcodeScannerProvider(async () => ({
+                CapacitorBarcodeScanner: {
+                    scanBarcode: async () => ({ ScanResult: '8410320131797' }),
+                },
+            })),
+        );
+        const okRes = await scanBarcodeNativeOrWeb();
+        expect(okRes.ok).toBe(true);
+        if (okRes.ok) {
+            expect(okRes.source).toBe('capacitor');
+            expect(okRes.validation.canonicalEan13).toBe('8410320131797');
+        }
+
+        // 2. Cancelled scan
+        registerBarcodeScannerProvider(
+            createCapacitorBarcodeScannerProvider(async () => ({
+                CapacitorBarcodeScanner: {
+                    scanBarcode: async () => {
+                        throw new Error('OS-PLUG-BARC-0006 User cancelled');
+                    },
+                },
+            })),
+        );
+        expect(await scanBarcodeNativeOrWeb()).toEqual({ ok: false, reason: 'cancelled' });
+
+        // 3. Permission denied
+        registerBarcodeScannerProvider(
+            createCapacitorBarcodeScannerProvider(async () => ({
+                CapacitorBarcodeScanner: {
+                    scanBarcode: async () => {
+                        throw new Error('Camera permission denied (OS-PLUG-BARC-0007)');
+                    },
+                },
+            })),
+        );
+        expect(await scanBarcodeNativeOrWeb()).toEqual({ ok: false, reason: 'permission_denied' });
+
+        // 4. Invalid GS1 check digit
+        registerBarcodeScannerProvider(
+            createCapacitorBarcodeScannerProvider(async () => ({
+                CapacitorBarcodeScanner: {
+                    scanBarcode: async () => ({ ScanResult: '8410320131790' }),
+                },
+            })),
+        );
+        expect(await scanBarcodeNativeOrWeb()).toEqual({
+            ok: false,
+            reason: 'invalid_code',
+            raw: '8410320131790',
+        });
+    });
+
+    it('BarcodeScannerPanel triggers registered native provider when Capacitor plugin is available', async () => {
+        window.Capacitor = {
+            isPluginAvailable: (name) => name === 'CapacitorBarcodeScanner',
+        };
+        registerBarcodeScannerProvider({
+            source: 'capacitor',
+            scan: vi.fn(async () => ({ rawValue: '8410320131797' })),
+        });
+        lookupBarcodeProduct.mockResolvedValue({
+            found: true,
+            product: {
+                barcode: '8410320131797',
+                barcode_format: 'ean_13',
+                name: 'Jamón ibérico',
+                brand: 'Navidul',
+                serving_size_g: 40,
+                serving_label: '1 envase (40 g)',
+                per_100g: { kcal: 338, protein: 30, carbs: 0.5, fats: 24 },
+            },
+        });
+
+        renderPanel();
+        const camBtn = screen.getByRole('button', { name: 'Apuntar con la cámara' });
+        fireEvent.click(camBtn);
+
+        await waitFor(() => {
+            expect(lookupBarcodeProduct).toHaveBeenCalledWith('8410320131797');
+            expect(screen.getByText(/Jamón ibérico/)).toBeInTheDocument();
+        });
     });
 });

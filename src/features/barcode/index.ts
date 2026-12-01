@@ -1,5 +1,5 @@
 /**
- * [Fase 4] Fachada pública para escaneo y validación GS1 de códigos de barras (F9).
+ * [Fase 4 / F9 / F10 · P1-PLAN-LOTE-1230] Fachada pública para escaneo y validación GS1 de códigos de barras.
  */
 export {
     detectBarcodeFormat,
@@ -17,10 +17,17 @@ export type {
 } from './barcodeApi';
 
 export {
+    bootstrapNativeBarcodeScanner,
+    createCapacitorBarcodeScannerProvider,
     detectBarcodeCapabilities,
+    hasRegisteredBarcodeScannerProvider,
     registerBarcodeScannerProvider,
     scanBarcodeNativeOrWeb,
     scanVideoElementOnce,
+} from './scannerAdapter';
+export type {
+    CapacitorBarcodeModuleLoader,
+    CapacitorBarcodeScannerModuleLike,
 } from './scannerAdapter';
 
 export {

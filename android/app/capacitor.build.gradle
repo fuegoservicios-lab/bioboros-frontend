@@ -11,6 +11,7 @@ apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 dependencies {
     implementation project(':capacitor-community-in-app-review')
     implementation project(':capacitor-app')
+    implementation project(':capacitor-barcode-scanner')
     implementation project(':capacitor-camera')
     implementation project(':capacitor-filesystem')
     implementation project(':capacitor-haptics')
@@ -20,6 +21,7 @@ dependencies {
     implementation project(':capawesome-capacitor-live-update')
     implementation project(':capgo-capacitor-speech-recognition')
     implementation project(':capgo-capacitor-speech-synthesis')
+    implementation project(':revenuecat-purchases-capacitor')
 
 }
 
