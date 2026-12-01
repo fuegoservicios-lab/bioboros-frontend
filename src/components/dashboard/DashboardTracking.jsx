@@ -14,7 +14,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import { Gauge } from 'lucide-react';
-import { TrackingGoalsSkeleton } from '../../features/ui/NativeSkeleton';
+import { BioborosLoadingScreen } from '../../features/ui/NativeSkeleton';
 import { toast } from 'sonner';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../../utils/safeLocalStorage';
 import { useNutritionTargetsQuery } from '../../features/diary/diaryQueries';
@@ -226,65 +226,67 @@ const DashboardTracking = ({ modo = 'contador' }) => {
     // El dashboard de plan comparte estas tarjetas y no pasa la prop: allí no cambia nada.
     return (
         <div className={styles.page} data-progreso-pc="true" data-health-platform={healthPlatform}>
-            <div className={styles.mainCol}>
-                {metasMacros === null && (
-                    <TrackingGoalsSkeleton label={t('Calculando tus metas…')} />
-                )}
-
-                {metasMacros?.ok === false && (
-                    <div className={styles.noGoals}>
-                        <Gauge size={20} aria-hidden="true" />
-                        <div>
-                            <strong>{t('Faltan datos para tus metas.')}</strong>
-                            <p className={styles.noGoalsBody}>
+            {metasMacros === null ? (
+                <BioborosLoadingScreen label={t('Calculando tus metas…')} />
+            ) : (
+                <>
+                    <div className={styles.mainCol}>
+                        {metasMacros?.ok === false && (
+                            <div className={styles.noGoals}>
+                                <Gauge size={20} aria-hidden="true" />
+                                <div>
+                                    <strong>{t('Faltan datos para tus metas.')}</strong>
+                                    <p className={styles.noGoalsBody}>
+                                        {targets.missing_fields?.length
+                                            ? t('Completa tus medidas y objetivo en el formulario — dos minutos.')
+                                            : t('No pudimos calcularlas ahora. Reintenta en un momento.')}
+                                    </p>
+                                </div>
                                 {targets.missing_fields?.length
-                                    ? t('Completa tus medidas y objetivo en el formulario — dos minutos.')
-                                    : t('No pudimos calcularlas ahora. Reintenta en un momento.')}
-                            </p>
-                        </div>
-                        {targets.missing_fields?.length
-                            ? (
-                                <button type="button" className={styles.noGoalsBtn} onClick={() => navigate('/assessment')}>
-                                    {t('Completar')}
-                                </button>
-                            )
-                            : (
-                                <button type="button" className={styles.noGoalsBtn} onClick={cargar}>
-                                    {t('Reintentar')}
-                                </button>
-                            )}
+                                    ? (
+                                        <button type="button" className={styles.noGoalsBtn} onClick={() => navigate('/assessment')}>
+                                            {t('Completar')}
+                                        </button>
+                                    )
+                                    : (
+                                        <button type="button" className={styles.noGoalsBtn} onClick={cargar}>
+                                            {t('Reintentar')}
+                                        </button>
+                                    )}
+                            </div>
+                        )}
+
+                        {metasMacros?.ok && (
+                            // La forma de `targets` es idéntica a plan_data POR CONTRATO
+                            // (calories numérico + macros con 'g'): la tarjeta consume una
+                            // sola forma venga del plan o de aquí. El diario del día y los
+                            // botones de registrar ya viven dentro.
+                            // [P1-PLAN-LOTE-105] los micros van DENTRO de la misma tarjeta (metas de /nutrition/targets en
+                            // los dos modos: en modo plan el plan trae las macros, no las metas DRI de los micros).
+                            <TrackingProgress planData={metasMacros} userId={userProfile?.id} flatOnMobile microTargets={targets?.micros || null} referenceProfile={formData} />
+                        )}
                     </div>
-                )}
 
-                {metasMacros?.ok && (
-                    // La forma de `targets` es idéntica a plan_data POR CONTRATO
-                    // (calories numérico + macros con 'g'): la tarjeta consume una
-                    // sola forma venga del plan o de aquí. El diario del día y los
-                    // botones de registrar ya viven dentro.
-                    // [P1-PLAN-LOTE-105] los micros van DENTRO de la misma tarjeta (metas de /nutrition/targets en
-                    // los dos modos: en modo plan el plan trae las macros, no las metas DRI de los micros).
-                    <TrackingProgress planData={metasMacros} userId={userProfile?.id} flatOnMobile microTargets={targets?.micros || null} referenceProfile={formData} />
-                )}
-            </div>
-
-            <div className={styles.sideCol}>
-                {/* [P1-PLAN-LOTE-86 · 2026-09-17] Sin medidor de créditos aquí: los créditos solo los
-                    consumen acciones del generador (generar/analizar plan, cambiar plato, regenerar
-                    día, expandir receta, arreglar sodio, reintentar bloques) y en modo seguimiento
-                    ninguna es alcanzable; el coach tiene su cuota aparte y escanear/anotar no cuentan.
-                    Un número que nada toca confunde (pregunta del dueño con captura). El dashboard
-                    de plan (`Dashboard.jsx`) lo sigue mostrando: vuelve al reanudar el plan. */}
-                {/* [P1-PLAN-LOTE-1180 · 2026-11-27] Sin perfil todavía, NO se monta: el dueño (hidratación APAGADA)
-                    la veía «unos milisegundos» al iniciar sesión y entrar a Progreso. Montada antes del perfil decidía
-                    con la copia del dispositivo (`mealfit_water_tracker_enabled`, global y escrita por 6 sitios: en
-                    este dispositivo también entra otra cuenta con la hidratación encendida). Con el perfil, decide
-                    `water_tracker_enabled`, el dato de la cuenta. El resto de Progreso también espera a sus metas. */}
-                {userProfile && (
-                    <WaterTracker
-                        initialEnabled={typeof userProfile?.water_tracker_enabled === 'boolean' ? userProfile.water_tracker_enabled : null}
-                        userId={session?.user?.id || userProfile?.id || 'guest'} flatOnMobile />
-                )}
-            </div>
+                    <div className={styles.sideCol}>
+                        {/* [P1-PLAN-LOTE-86 · 2026-09-17] Sin medidor de créditos aquí: los créditos solo los
+                            consumen acciones del generador (generar/analizar plan, cambiar plato, regenerar
+                            día, expandir receta, arreglar sodio, reintentar bloques) y en modo seguimiento
+                            ninguna es alcanzable; el coach tiene su cuota aparte y escanear/anotar no cuentan.
+                            Un número que nada toca confunde (pregunta del dueño con captura). El dashboard
+                            de plan (`Dashboard.jsx`) lo sigue mostrando: vuelve al reanudar el plan. */}
+                        {/* [P1-PLAN-LOTE-1180 · 2026-11-27] Sin perfil todavía, NO se monta: el dueño (hidratación APAGADA)
+                            la veía «unos milisegundos» al iniciar sesión y entrar a Progreso. Montada antes del perfil decidía
+                            con la copia del dispositivo (`mealfit_water_tracker_enabled`, global y escrita por 6 sitios: en
+                            este dispositivo también entra otra cuenta con la hidratación encendida). Con el perfil, decide
+                            `water_tracker_enabled`, el dato de la cuenta. El resto de Progreso también espera a sus metas. */}
+                        {userProfile && (
+                            <WaterTracker
+                                initialEnabled={typeof userProfile?.water_tracker_enabled === 'boolean' ? userProfile.water_tracker_enabled : null}
+                                userId={session?.user?.id || userProfile?.id || 'guest'} flatOnMobile />
+                        )}
+                    </div>
+                </>
+            )}
 
             {/* [P1-PLAN-LOTE-87 · 2026-09-17] [BB-050 · 2026-11-09] La invitación a encender/reanudar el plan
                 vive ahora dentro del Centro de Notificaciones (campana) para no mostrarse a primera vista.

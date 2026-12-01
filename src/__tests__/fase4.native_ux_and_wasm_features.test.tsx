@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import {
+    BioborosLoadingScreen,
     TrackingGoalsSkeleton,
     ChatMessagesSkeleton,
 } from '../features/ui/NativeSkeleton';
+import { WORDMARK_TEXT } from '../config/brand';
 import {
     triggerNativeHaptic,
     resetHapticCooldownForTests,
@@ -60,14 +62,19 @@ describe('Fase 4 — Native UX, Code-Splitting, WASM Search, Barcode & Health Sy
         registerHealthProvider(null);
     });
 
-    it('features/ui/NativeSkeleton: renders accessible shimmer skeletons with exact status label', () => {
-        const { rerender } = render(<TrackingGoalsSkeleton label="Calculando tus metas…" />);
+    it('features/ui/NativeSkeleton: renders official Bioboros loading screen with accessible status label', () => {
+        const { rerender } = render(<BioborosLoadingScreen label="Calculando tus metas…" />);
         const statusEl = screen.getByRole('status');
         expect(statusEl).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByText(WORDMARK_TEXT)).toBeInTheDocument();
         expect(screen.getByText('Calculando tus metas…')).toBeInTheDocument();
+
+        rerender(<TrackingGoalsSkeleton label="Calculando tus metas…" />);
+        expect(screen.getByText(WORDMARK_TEXT)).toBeInTheDocument();
 
         rerender(<ChatMessagesSkeleton label="Cargando mensajes..." />);
         expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByText(WORDMARK_TEXT)).toBeInTheDocument();
         expect(screen.getByText('Cargando mensajes...')).toBeInTheDocument();
     });
 
