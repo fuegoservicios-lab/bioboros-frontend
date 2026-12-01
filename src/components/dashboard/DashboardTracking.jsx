@@ -13,13 +13,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PropTypes from 'prop-types';
-import { Loader2, Gauge } from 'lucide-react';
+import { Gauge } from 'lucide-react';
+import { TrackingGoalsSkeleton } from '../../features/ui/NativeSkeleton';
 import { toast } from 'sonner';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../../utils/safeLocalStorage';
 import { useNutritionTargetsQuery } from '../../features/diary/diaryQueries';
 import { reanudarPlanes } from '../../utils/planModeResume';
 import { useAssessment } from '../../context/AssessmentContext';
 import { useSessionSnapshot } from '../../features/session/useSessionSnapshot';
+import { useHealthSyncAvailability } from '../../features/health-sync';
 import { missingPlanQuestionsCount } from '../../config/formValidation';
 import { leerInvitacion, leerInvitacionCentro, anotarInvitacion, estadoLocal, descartadaLocal, tiempoVisibleRestante } from '../../utils/planInvite';
 import { pedirCompletarFormulario } from '../../utils/completarFormulario';
@@ -180,6 +182,7 @@ const DashboardTracking = ({ modo = 'contador' }) => {
     // Créditos: mismas props que el call site de DashboardInner — el medidor no
     // deriva nada solo (con undefined pintaría 0/0 «agotado», una mentira roja).
     const { userProfile, formData, planData, session, userId: uid } = useSessionSnapshot();
+    const { platform: healthPlatform } = useHealthSyncAvailability();
     const navigate = useNavigate();
     const { targets, refetchTargets } = useNutritionTargetsQuery(uid);
     // [P1-PLAN-LOTE-1209 · F4] El panel por condición del perfil (de /nutrition/targets): lo que importa para la condición
@@ -222,12 +225,10 @@ const DashboardTracking = ({ modo = 'contador' }) => {
     // con marco lo que se toca o se descarta: la invitación al plan, las filas de comidas, los botones.
     // El dashboard de plan comparte estas tarjetas y no pasa la prop: allí no cambia nada.
     return (
-        <div className={styles.page} data-progreso-pc="true">
+        <div className={styles.page} data-progreso-pc="true" data-health-platform={healthPlatform}>
             <div className={styles.mainCol}>
                 {metasMacros === null && (
-                    <div className={styles.loading}>
-                        <Loader2 className={styles.spin} size={22} aria-hidden="true" /> {t('Calculando tus metas…')}
-                    </div>
+                    <TrackingGoalsSkeleton label={t('Calculando tus metas…')} />
                 )}
 
                 {metasMacros?.ok === false && (

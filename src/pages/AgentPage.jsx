@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 // muerto. El uso real vive en MessageBubble + ChatWidget vía LazyMarkdown
 // wrapper que mueve la lib a un chunk async separado.
 import { MemoizedMessageBubble } from '../components/agent/MessageBubble';
+import { ChatMessagesSkeleton } from '../features/ui/NativeSkeleton';
 import IconoDelChat from '../components/agent/IconoDelChat';
 import { PortadaSaludo, PortadaAtajos } from '../components/agent/PortadaDelCoach';   // [P1-COACH-PORTADA]
 import { ChatStopButton } from '../components/agent/ChatStopButton';
@@ -7597,9 +7598,7 @@ const AgentPage = () => {
                                 className="msg-log"
                             >
                                 {isLoadingHistory ? (
-                                    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '3rem', color: 'var(--text-muted)', gap: '0.5rem' }}>
-                                        <Loader2 className="spin-fast" size={20} /> {t('Cargando mensajes...')}
-                                    </div>
+                                    <ChatMessagesSkeleton label={t('Cargando mensajes...')} />
                                 ) : enPortada ? (
                                     // [P1-COACH-PORTADA] con solo el saludo, el saludo es la portada (no una burbuja suelta)
                                     // [P1-PLAN-LOTE-1174] los avisos del coach van dentro, como tarjeta, debajo de tu día

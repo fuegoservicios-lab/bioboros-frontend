@@ -56,7 +56,7 @@ import { CHAT_MESSAGES_CACHE_KEY } from '../../utils/chatCacheKeys';
 import {
     getCachedMasterList, setCachedMasterList, getCachedDishes, setCachedDishes,
 } from '../../utils/pantryCache';
-import { searchFoods, previewLine, unitsFor, defaultUnitFor, defaultQtyFor } from '../../utils/foodSearch';
+import { searchFoods, previewLine, unitsFor, defaultUnitFor, defaultQtyFor } from '../../features/food-search';
 import { fusionarLineasEstimadas, lineasDelPlatoDescrito } from '../../utils/platoDescrito';
 // [P1-PLAN-LOTE-225] Las líneas que no estaban en la Nevera, en el idioma del usuario.
 import { lineaDeIngredienteVisible } from '../../utils/nombresDeAlimentos';

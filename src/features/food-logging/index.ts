@@ -1,5 +1,5 @@
 /**
- * [Fase 3] Fachada pública del dominio de registro de alimentos.
+ * [Fase 3 + Fase 4] Fachada pública del dominio de registro de alimentos.
  */
 export {
     rankOf,
@@ -8,7 +8,15 @@ export {
     unitsFor,
     defaultUnitFor,
     defaultQtyFor,
-} from '../../utils/foodSearch';
+} from '../food-search';
+
+export {
+    detectBarcodeCapabilities,
+    parseBarcodePayload,
+    scanBarcodeNativeOrWeb,
+    toCanonicalEan13,
+    validateGtinCheckDigit,
+} from '../barcode';
 
 export { LogMealModal } from './logMealModalBridge';
 

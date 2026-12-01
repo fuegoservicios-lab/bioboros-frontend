@@ -125,8 +125,15 @@ export const FAMILIAS_NO_PRECACHEABLES = [
     {
         id: 'admin-panel',
         marcadores: [],
-        rutas: ['src/pages/AdminPage'],
+        rutas: ['src/pages/AdminPage', 'src/pages/AdminLoginPage'],
         gate: '/admin — panel interno del dueño, solo administradores',
+    },
+    {
+        // [Fase 4] Checkout web de PayPal excluido del precache móvil/SW (lazy PaymentModal + !nativeHidesCommerce).
+        id: 'paypal',
+        marcadores: ['@paypal/react-paypal-js', '@paypal/paypal-js'],
+        rutas: ['src/components/dashboard/PaymentModal'],
+        gate: 'PaymentModal lazy() + !nativeHidesCommerce() — solo checkout web (Apple 3.1.1)',
     },
 ];
 

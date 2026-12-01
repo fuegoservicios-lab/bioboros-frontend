@@ -92,6 +92,35 @@ const sumar = (lista) => lista.reduce((a, r) => a + (gz(r) || 0), 0);
 const arranqueJS = sumar([...entrada, ...precarga]);
 const arranqueCSS = sumar(estilos);
 
+// [Fase 4] Guard de aislamiento estricto del arranque móvil/web: Admin, PDF y PayPal
+// jamás deben quedar empaquetados en el entry ni en sus modulepreloads iniciales.
+const MODULOS_PROHIBIDOS_EN_ARRANQUE = [
+    { grupo: 'Admin', patrones: ['src/pages/AdminPage', 'src/pages/AdminLoginPage'] },
+    { grupo: 'PDF', patrones: ['node_modules/jspdf', 'node_modules/html2canvas', 'node_modules/html2pdf', 'informeMedicoPdf'] },
+    { grupo: 'PayPal', patrones: ['node_modules/@paypal/', 'src/components/dashboard/PaymentModal'] },
+];
+
+const intrusosArranque = [];
+for (const rel of [...entrada, ...precarga]) {
+    const mapAbs = path.join(DIST, `${rel.replace(/^\//, '')}.map`);
+    if (!existsSync(mapAbs) || !statSync(mapAbs).isFile()) continue;
+    let sources = [];
+    try {
+        const parsed = JSON.parse(readFileSync(mapAbs, 'utf8'));
+        sources = Array.isArray(parsed.sources) ? parsed.sources : [];
+    } catch {
+        continue;
+    }
+    for (const src of sources) {
+        const normSrc = String(src).replace(/\\/g, '/');
+        for (const regla of MODULOS_PROHIBIDOS_EN_ARRANQUE) {
+            if (regla.patrones.some((p) => normSrc.includes(p))) {
+                intrusosArranque.push({ chunk: path.basename(rel), grupo: regla.grupo, src: normSrc });
+            }
+        }
+    }
+}
+
 // El trozo perezoso más grande de `assets/`, excluyendo lo que ya se contó.
 const yaContado = new Set([...entrada, ...precarga, ...estilos].map((r) => path.basename(r)));
 let mayor = { nombre: '(ninguno)', kb: 0 };
@@ -118,19 +147,27 @@ for (const [nombre, valor, techo, detalle] of filas) {
     if (valor > techo) excesos.push({ nombre, valor, techo });
 }
 
-if (excesos.length) {
-    console.log('\n[presupuestos] por encima del techo:');
-    for (const e of excesos) {
-        console.log(`  · ${e.nombre}: ${e.valor.toFixed(1)} kB gz supera ${e.techo} kB en ${(e.valor - e.techo).toFixed(1)}.`);
+if (excesos.length || intrusosArranque.length) {
+    if (excesos.length) {
+        console.log('\n[presupuestos] por encima del techo:');
+        for (const e of excesos) {
+            console.log(`  · ${e.nombre}: ${e.valor.toFixed(1)} kB gz supera ${e.techo} kB en ${(e.valor - e.techo).toFixed(1)}.`);
+        }
+        console.log(
+            '\n  Antes de subir el techo: mira QUE entro. La causa casi siempre es un import\n'
+            + '  nuevo en un fichero que ya estaba en el camino critico, y esos no crean\n'
+            + '  ficheros nuevos —por eso no se ven en el diff—. `npx vite-bundle-visualizer`\n'
+            + '  o comparar `dist/assets` contra la release anterior lo senala en un minuto.'
+        );
     }
-    console.log(
-        '\n  Antes de subir el techo: mira QUE entro. La causa casi siempre es un import\n'
-        + '  nuevo en un fichero que ya estaba en el camino critico, y esos no crean\n'
-        + '  ficheros nuevos —por eso no se ven en el diff—. `npx vite-bundle-visualizer`\n'
-        + '  o comparar `dist/assets` contra la release anterior lo senala en un minuto.'
-    );
+    if (intrusosArranque.length) {
+        console.log('\n[presupuestos] módulos prohibidos en el arranque móvil/web (Admin/PDF/PayPal):');
+        for (const it of intrusosArranque) {
+            console.log(`  · [${it.grupo}] ${it.src} en ${it.chunk}`);
+        }
+    }
     if (process.argv.includes('--gate')) process.exit(1);
 } else {
     const holgura = filas.map(([n, v, t]) => `${n} ${(t - v).toFixed(1)}`).join(' · ');
-    console.log(`\n[presupuestos] OK. Holgura: ${holgura} kB.`);
+    console.log(`\n[presupuestos] OK. Holgura: ${holgura} kB. Aislamiento arranque (Admin/PDF/PayPal): OK.`);
 }
