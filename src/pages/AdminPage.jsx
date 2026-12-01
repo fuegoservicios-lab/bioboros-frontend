@@ -16,6 +16,7 @@ import { CABECERA_ACCION } from '../utils/adminCuentas';
 import { clearOAuthReturnTo } from '../utils/oauthReturnTo';
 import AdminAjustesResumen from './AdminAjustesResumen';
 import AdminCuentas from './AdminCuentas';
+import AdminAlimentosGobernanza from '../features/admin/AdminAlimentosGobernanza';
 import styles from './AdminPage.module.css';
 import { AdminNavigationProvider, useAdminLoading, useAdminNavigationState } from '../hooks/useAdminNavigation';
 
@@ -23,6 +24,7 @@ const RANGOS = [7, 30, 90];
 const VISTAS = [
     ['cuentas', 'Cuentas'], // [I18N-EXEMPT: panel interno del dueño, solo español]
     ['metricas', 'Métricas'],
+    ['alimentos', 'Alimentos'],
 ];
 // Enfriamiento para evitar ráfagas de peticiones al volver de DevTools o cambiar rápido entre ventanas.
 const COOLDOWN_FOCO_MS = 5000;
@@ -41,6 +43,7 @@ const TEXTOS = {
     actualizado: (hora) => `Actualizado a las ${hora}`,
     automatico: 'Actualización automática cada 30 s mientras este panel está visible.',
     subCuentas: 'Gestión de cuentas, regalos, ajustes y pruebas.',
+    subAlimentos: 'Gobernanza de la base de alimentos, auditoría de calidad y cola de sugerencias.',
     gruposAvisos: { activo: 'Problemas activos', revision: 'Pendientes de revisión', espera: 'Esperando al usuario', historial: 'Eventos anteriores' },
     sinActivos: 'Sin problemas activos: nada está fallando ahora mismo.',
     // [P1-PLAN-LOTE-993] qué significa cada grupo, en una línea bajo su título
@@ -544,7 +547,7 @@ export default function AdminPage() {
 }
 
 function AdminPanel() {
-    const [vista, setVista] = useAdminNavigationState('vista', 'cuentas', (v) => ['cuentas', 'metricas'].includes(v));
+    const [vista, setVista] = useAdminNavigationState('vista', 'cuentas', (v) => ['cuentas', 'metricas', 'alimentos'].includes(v));
     const [dias, setDias] = useAdminNavigationState('dias', 7, (v) => RANGOS.includes(v));
     const [estado, setEstado] = useState('cargando');
     const [datos, setDatos] = useState(null);
@@ -662,12 +665,13 @@ function AdminPanel() {
                         </p>
                     )}
                     {vista === 'cuentas' && <p className={styles.sub}>{TEXTOS.subCuentas}</p>}
+                    {vista === 'alimentos' && <p className={styles.sub}>{TEXTOS.subAlimentos}</p>}
                 </div>
             </header>
 
             <div className={styles.barraFija}>
                 <div className={styles.barraSuperior}>
-                    <div className={styles.rangos} role="tablist" aria-label={TEXTOS.secciones} style={{ '--i': vista === 'metricas' ? 1 : 0, '--n': 2 }}>
+                    <div className={styles.rangos} role="tablist" aria-label={TEXTOS.secciones} style={{ '--i': Math.max(0, VISTAS.findIndex(([id]) => id === vista)), '--n': VISTAS.length }}>
                         <span className={styles.indicador} aria-hidden="true" />
                         {VISTAS.map(([id, texto], idx) => (
                             <button
@@ -766,6 +770,12 @@ function AdminPanel() {
                         </div>
                     )}
                     {estado === 'listo' && datos && <AdminAjustesResumen dias={dias} version={intento} />}
+                </div>
+            )}
+
+            {vista === 'alimentos' && (
+                <div id="admin-panel-alimentos" role="tabpanel" aria-labelledby="admin-tab-alimentos">
+                    <AdminAlimentosGobernanza />
                 </div>
             )}
         </main>

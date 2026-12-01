@@ -47,3 +47,30 @@ export const CYCLE_DAYS_LABEL = CYCLE_DAYS.join('/');
    `safety.min_meals_compliance_pct` (perfiles 9 y 15 de la matriz). */
 export const MEALS_PER_DAY = { min: 3, max: 6 };
 export const MEALS_PER_DAY_LABEL = `${MEALS_PER_DAY.min}-${MEALS_PER_DAY.max}`;
+
+// BEGIN-DB-FACTS (generado por scripts/sync_system_facts.py — BD-9, NO editar a mano)
+export const FOOD_DB_FACTS = Object.freeze({
+  plannerCatalogFoods: 354,
+  totalFoods: 26181,
+  genericFoods: 20750,
+  dishFoods: 5431,
+  brandedProducts: 7,
+  brandedProductsLinked: 7,
+  nutrientValues: 1657394,
+  foodNames: 38962,
+  foodConcepts: 1196,
+  commercialSources: 15,
+  driMicronutrients: 17,
+  panelNutrientsTotal: 50,
+  originCountries: Object.freeze(['CA', 'DO', 'FR', 'GB', 'US']),
+  measuredAt: '2026-12-01',
+});
+export const FOOD_DB_TOTAL_FOODS = FOOD_DB_FACTS.totalFoods;
+export const FOOD_DB_GENERIC_FOODS = FOOD_DB_FACTS.genericFoods;
+export const FOOD_DB_BRANDED_PRODUCTS = FOOD_DB_FACTS.brandedProducts;
+export const FOOD_DB_NUTRIENTS_PANEL = FOOD_DB_FACTS.panelNutrientsTotal;
+export const FOOD_DB_NUTRIENT_VALUES = FOOD_DB_FACTS.nutrientValues;
+export const FOOD_DB_GENERIC_LABEL = '20,000+';
+export const FOOD_DB_TOTAL_LABEL = '26,000+';
+export const FOOD_DB_NUTRIENTS_PANEL_LABEL = '50';
+// END-DB-FACTS
