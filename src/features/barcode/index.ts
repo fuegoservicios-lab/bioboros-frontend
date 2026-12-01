@@ -9,11 +9,24 @@ export {
     validateGtinCheckDigit,
 } from './gtinValidator';
 
+export { lookupBarcodeProduct } from './barcodeApi';
+export type {
+    BarcodeLookupResponse,
+    BrandedProductInfo,
+    BrandedProductPer100g,
+} from './barcodeApi';
+
 export {
     detectBarcodeCapabilities,
     registerBarcodeScannerProvider,
     scanBarcodeNativeOrWeb,
+    scanVideoElementOnce,
 } from './scannerAdapter';
+
+export {
+    default as BarcodeScannerPanel,
+    buildEntryFromBrandedProduct,
+} from './BarcodeScannerPanel';
 
 export type {
     BarcodeFormat,

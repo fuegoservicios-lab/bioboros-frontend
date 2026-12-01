@@ -38,7 +38,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { createPortal } from 'react-dom';
-import { X, Search, Plus, Minus, Check, Trash2, Loader2, Refrigerator, Camera, MessageSquareText, Calculator, History, PenLine, Pencil, Utensils, ChevronDown } from 'lucide-react';
+import { X, Search, Plus, Minus, Check, Trash2, Loader2, Refrigerator, Camera, ScanBarcode, MessageSquareText, Calculator, History, PenLine, Pencil, Utensils, ChevronDown } from 'lucide-react';
+import { BarcodeScannerPanel } from '../../features/barcode';
 import { toast } from 'sonner';
 import { fetchWithAuth } from '../../config/api';
 // [P1-PLAN-LOTE-844] El permiso para la IA de terceros, antes de estimar por texto.
@@ -174,6 +175,7 @@ const LogMealModal = ({ onScan, onClose, initialMealType = null, initialDaysAgo 
     // [P1-PLAN-LOTE-348] «Descríbelo y lo calculo»: el texto libre del plato y si se está calculando
     const [describiendo, setDescribiendo] = useState(null);
     const [calculando, setCalculando] = useState(false);
+    const [barcodeOpen, setBarcodeOpen] = useState(false);
     const inputRef = useRef(null);
     const plateSectionRef = useRef(null);
 
@@ -565,13 +567,37 @@ const LogMealModal = ({ onScan, onClose, initialMealType = null, initialDaysAgo 
                                 <button type="button" className={styles.cajaBoton} onClick={() => { setQuery(''); inputRef.current?.focus(); }} aria-label={t('Borrar')}>
                                     <X size={18} strokeWidth={2.5} aria-hidden="true" />
                                 </button>
-                            ) : typeof onScan === 'function' && (
-                                <button type="button" className={`${styles.cajaBoton} ${styles.cajaCamara}`} onClick={() => onScan({ mealType: faltaElegirComida ? undefined : mealType, daysAgo, borrador: borradorActual() })}
-                                    aria-label={t('Escanear con foto')} title={t('Escanear con foto')}>
-                                    <Camera size={20} strokeWidth={2.25} aria-hidden="true" />
-                                </button>
+                            ) : (
+                                <>
+                                    <button
+                                        type="button"
+                                        className={styles.cajaBoton}
+                                        onClick={() => setBarcodeOpen((v) => !v)}
+                                        aria-label={t('Escanear código de barras')}
+                                        title={t('Escanear código de barras')}
+                                        aria-expanded={barcodeOpen}
+                                    >
+                                        <ScanBarcode size={19} strokeWidth={2.2} aria-hidden="true" />
+                                    </button>
+                                    {typeof onScan === 'function' && (
+                                        <button type="button" className={`${styles.cajaBoton} ${styles.cajaCamara}`} onClick={() => onScan({ mealType: faltaElegirComida ? undefined : mealType, daysAgo, borrador: borradorActual() })}
+                                            aria-label={t('Escanear con foto')} title={t('Escanear con foto')}>
+                                            <Camera size={20} strokeWidth={2.25} aria-hidden="true" />
+                                        </button>
+                                    )}
+                                </>
                             )}
                         </div>
+                    )}
+
+                    {barcodeOpen && !loadFailed && (
+                        <BarcodeScannerPanel
+                            onAddProduct={(entry) => {
+                                addEntry(entry);
+                                setBarcodeOpen(false);
+                            }}
+                            onClose={() => setBarcodeOpen(false)}
+                        />
                     )}
 
                     {buscando && !loadFailed && !customDraft && (

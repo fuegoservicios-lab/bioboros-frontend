@@ -8,8 +8,20 @@ import type {
     BarcodeScanResult,
 } from './types';
 
+interface DetectedBarcodeLike {
+    readonly rawValue?: string;
+}
+
+interface BarcodeDetectorInstanceLike {
+    detect(source: unknown): Promise<DetectedBarcodeLike[]>;
+}
+
+interface BarcodeDetectorConstructorLike {
+    new (options?: { formats?: string[] }): BarcodeDetectorInstanceLike;
+}
+
 interface ScannerWindowLike extends Window {
-    BarcodeDetector?: unknown;
+    BarcodeDetector?: BarcodeDetectorConstructorLike;
     Capacitor?: {
         isPluginAvailable?: (name: string) => boolean;
     };
@@ -64,4 +76,41 @@ export async function scanBarcodeNativeOrWeb(): Promise<BarcodeScanResult> {
         validation,
         source: customScannerProvider.source,
     };
+}
+
+/**
+ * Lee un fotograma de un `<video>` HTML usando `window.BarcodeDetector` (cuando está disponible).
+ * Retorna el resultado GS1 validado o `null` si todavía no detecta un código válido.
+ */
+export async function scanVideoElementOnce(
+    videoEl: HTMLVideoElement | null,
+): Promise<BarcodeScanResult | null> {
+    if (typeof window === 'undefined' || !videoEl) {
+        return null;
+    }
+    const win = window as ScannerWindowLike;
+    const DetectorCtor = win.BarcodeDetector;
+    if (typeof DetectorCtor !== 'function') {
+        return null;
+    }
+    try {
+        const detector = new DetectorCtor({
+            formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'],
+        });
+        const hits = await detector.detect(videoEl);
+        for (const hit of hits || []) {
+            if (!hit?.rawValue) continue;
+            const validation = parseBarcodePayload(hit.rawValue);
+            if (validation.valid) {
+                return {
+                    ok: true,
+                    validation,
+                    source: 'web_barcode_detector',
+                };
+            }
+        }
+    } catch {
+        // Ignora errores transitorios de fotograma incompleto
+    }
+    return null;
 }
