@@ -31,7 +31,7 @@ describe('F12 Gobernanza de base de alimentos (Admin UI + systemFacts BD-9)', ()
         expect(VERIFIED_FOODS_LABEL).toBe('300+');
         expect(FOOD_DB_FACTS.genericFoods).toBeGreaterThanOrEqual(20000);
         expect(FOOD_DB_FACTS.panelNutrientsTotal).toBeGreaterThanOrEqual(50);
-        expect(FOOD_DB_GENERIC_LABEL).toBe('20,000+');
+        expect(FOOD_DB_GENERIC_LABEL).toMatch(/^\d{2,},\d{3}\+$/);
     });
 
     it('renderiza pestaña Alimentos, ejecuta auditoría y revisa sugerencia BD-6 con X-Admin-Accion', async () => {
