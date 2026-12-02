@@ -267,12 +267,6 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                                 {ficha.verificador_android ? TEXTOS.verificadorAndroidSi : TEXTOS.verificadorAndroidNo}
                             </span>
                         )}
-                        <span className={styles.fichaPill} data-tono="plan">
-                            {NOMBRE_PLAN[ficha.plan_efectivo] || ficha.plan_efectivo}
-                        </span>
-                        <span className={styles.fichaPill}>
-                            {{ apple: suscripcion?.entorno === 'sandbox' ? TEXTOS.badgeApplePrueba : TEXTOS.badgeApple, paypal: TEXTOS.badgePaypal }[proveedorDe(suscripcion)] || TEXTOS.badgeSinPaypal}
-                        </span>
                     </div>
                     {marcaViva(ficha.prueba) && (
                         <button
@@ -297,15 +291,12 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                     <div className={styles.dato}>
                         <span className={styles.datoEtiqueta}>{TEXTOS.plan}</span>
                         <span className={styles.datoValor}>{NOMBRE_PLAN[ficha.plan_efectivo] || ficha.plan_efectivo}</span>
+                        <span className={styles.datoTexto}>{textoSuscripcion(suscripcion)}</span>
                         {ficha.cortesia && (
                             <span className={styles.datoNota}>
                                 {`${ficha.cortesia.hasta ? TEXTOS.cortesiaHasta(ultimoDia(ficha.cortesia.hasta)) : TEXTOS.cortesiaSinFin} · ${TEXTOS.paga(NOMBRE_PLAN[ficha.plan_pagado] || ficha.plan_pagado)}`}
                             </span>
                         )}
-                    </div>
-                    <div className={styles.dato}>
-                        <span className={styles.datoEtiqueta}>{TEXTOS.suscripcion}</span>
-                        <span className={styles.datoTexto}>{textoSuscripcion(suscripcion)}</span>
                     </div>
                     {/* Una ficha de un servidor anterior (sin `limites`) sigue enseñando los dos medidores de siempre. */}
                     {!Array.isArray(ficha.limites) && (
