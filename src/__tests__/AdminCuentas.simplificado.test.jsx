@@ -68,7 +68,7 @@ describe('AdminCuentas simplificado', () => {
         expect(screen.getByRole('button', { name: /Cambiar el límite de Fotos analizadas/ })).toBeInTheDocument();
     });
 
-    it('Dar Plus preselecciona plus con presets de expiración y Volver a Gratis revoca la cortesía activa', async () => {
+    it('Plan de cortesía preselecciona plus con presets de expiración sin botón duplicado y Volver a Gratis revoca la cortesía activa', async () => {
         const llamadas = [];
         fetchWithAuth.mockImplementation(async (url, opciones = {}) => {
             llamadas.push({ url, opciones });
@@ -103,7 +103,9 @@ describe('AdminCuentas simplificado', () => {
         fireEvent.change(screen.getByLabelText('Correo de la cuenta'), { target: { value: 'ios@correo.com' } });
         fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Dar Plus' }));
+        expect(await screen.findByRole('button', { name: 'Plan de cortesía' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Dar Plus' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Plan de cortesía' }));
         const dialogo = screen.getByRole('dialog', { name: 'Dar un plan de cortesía' });
         expect(within(dialogo).getByLabelText('Plan')).toHaveValue('plus');
         fireEvent.click(within(dialogo).getByRole('button', { name: '30 días' }));

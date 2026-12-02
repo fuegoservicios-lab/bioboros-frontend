@@ -193,7 +193,6 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
     const [quitandoPruebaDe, setQuitandoPruebaDe] = useState(null);
     const quitandoPrueba = quitandoPruebaDe === ficha.user_id;
     const hayMejor = !ficha.es_admin && planesMejores(ficha.plan_pagado).length > 0;
-    const puedeDarPlus = !ficha.es_admin && planesMejores(ficha.plan_pagado).includes('plus') && ficha.plan_efectivo !== 'plus';
     const suscripcion = ficha.suscripcion || {};
     const regalos = Array.isArray(ficha.regalos) ? ficha.regalos : [];
     const cortesiaActiva = regalos.find((r) => r.tipo === 'plan' && r.estado === 'vigente') || null;
@@ -302,15 +301,7 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                 {ficha.es_admin ? <p className={styles.aviso}>{TEXTOS.esAdmin}</p> : (
                     <div className={styles.accionesGrupo}>
                         <div className={styles.acciones}>
-                            {puedeDarPlus && (
-                                <button type="button" className={styles.primario} onClick={() => onAccion({ tipo: 'cortesia', planInicial: 'plus' })}>{TEXTOS.darPlus}</button>
-                            )}
-                            {cortesiaActiva && (
-                                <button type="button" className={styles.boton} onClick={() => onAccion({ tipo: 'revocar', regalo: cortesiaActiva })}>
-                                    {ficha.plan_pagado === 'gratis' ? TEXTOS.volverAGratis : TEXTOS.quitarCortesia(NOMBRE_PLAN[ficha.plan_pagado] || ficha.plan_pagado)}
-                                </button>
-                            )}
-                            <button type="button" className={puedeDarPlus ? styles.boton : styles.primario} onClick={() => onAccion({ tipo: 'creditos' })}>{TEXTOS.regalarCreditos}</button>
+                            <button type="button" className={styles.primario} onClick={() => onAccion({ tipo: 'creditos' })}>{TEXTOS.regalarCreditos}</button>
                             <button type="button" className={styles.boton} onClick={() => onAccion({ tipo: 'completo' })}>{TEXTOS.recargar}</button>
                             <button
                                 type="button"
@@ -321,6 +312,11 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                             >
                                 {TEXTOS.cortesia}
                             </button>
+                            {cortesiaActiva && (
+                                <button type="button" className={styles.boton} onClick={() => onAccion({ tipo: 'revocar', regalo: cortesiaActiva })}>
+                                    {ficha.plan_pagado === 'gratis' ? TEXTOS.volverAGratis : TEXTOS.quitarCortesia(NOMBRE_PLAN[ficha.plan_pagado] || ficha.plan_pagado)}
+                                </button>
+                            )}
                         </div>
                         <p className={styles.ayudaAcciones}>{TEXTOS.ayudaAcciones}</p>
                     </div>
@@ -399,7 +395,7 @@ function Dialogo({ accion, ficha, onCerrar, onHecho }) {
     const [cantidad, setCantidad] = useState('10');
     const [hasta, setHasta] = useState('mes');
     const [plan, setPlan] = useState(
-        accion.planInicial && mejores.includes(accion.planInicial) ? accion.planInicial : (mejores[0] || 'ultra'),
+        mejores.includes('plus') ? 'plus' : (mejores[0] || 'ultra'),
     );
     const [fecha, setFecha] = useState('');
     const [sinFecha, setSinFecha] = useState(false);
