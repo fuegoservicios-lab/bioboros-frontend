@@ -76,10 +76,6 @@ const TEXTOS = {
     avisoPendiente: 'Aviso pendiente',
     admin: 'Admin',
     verificadorAndroid: 'Verificador Android',
-    copiarLinkPortal: 'Link del panel',
-    linkPortalCopiado: 'Link copiado',
-    copiarLinkVerificadores: 'Link verificadores',
-    linkVerificadoresCopiado: 'Link copiado',
     progresoPlay: (n) => `Google Play: ${n} / 12 verificadores Android`,
     faltanPlay: (n) => (n >= 12 ? 'Mínimo de 12 alcanzado; revisa sus 14 días activos.' : `Faltan ${12 - n} para completar los 12 mínimos.`),
     vacio: 'Ninguna cuenta coincide.',
@@ -287,8 +283,6 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
     const [dialogo, setDialogo] = useState(false);
     const [resultado, setResultado] = useState(null);
     const [descargando, setDescargando] = useState(false);
-    const [linkCopiado, setLinkCopiado] = useState(false);
-    const [linkVerifCopiado, setLinkVerifCopiado] = useState(false);
     const [errorCsv, setErrorCsv] = useState('');
     const refTodas = useRef(null);
     const resumenRef = useRef(null);
@@ -434,22 +428,6 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
         setIntento((n) => n + 1);
     };
 
-    const copiarPortal = async () => {
-        const origen = typeof window !== 'undefined' ? window.location.origin : '';
-        if (await copiarTexto(`${origen}/admin`)) {
-            setLinkCopiado(true);
-            setTimeout(() => setLinkCopiado(false), 1800);
-        }
-    };
-
-    const copiarVerificadores = async () => {
-        const origen = typeof window !== 'undefined' ? window.location.origin : '';
-        if (await copiarTexto(`${origen}/verificadores`)) {
-            setLinkVerifCopiado(true);
-            setTimeout(() => setLinkVerifCopiado(false), 1800);
-        }
-    };
-
     const descargar = async () => {
         if (descargando) return;
         setDescargando(true);
@@ -502,14 +480,6 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
                     {aviso?.tipo === 'error' && <p className={styles.error} role="alert">{aviso.texto}</p>}
                 </div>
                 <div className={styles.accionesCabecera}>
-                    <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={copiarPortal}>
-                        {linkCopiado ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={14} strokeWidth={2.2} aria-hidden="true" />}
-                        {linkCopiado ? TEXTOS.linkPortalCopiado : TEXTOS.copiarLinkPortal}
-                    </button>
-                    <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={copiarVerificadores}>
-                        {linkVerifCopiado ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={14} strokeWidth={2.2} aria-hidden="true" />}
-                        {linkVerifCopiado ? TEXTOS.linkVerificadoresCopiado : TEXTOS.copiarLinkVerificadores}
-                    </button>
                     <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={() => setDialogo('recargar_masivo')}>
                         <RefreshCw size={14} strokeWidth={2.2} aria-hidden="true" />
                         {TEXTOS.recargarPorPlan}

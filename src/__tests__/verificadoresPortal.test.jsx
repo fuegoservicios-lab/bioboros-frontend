@@ -256,12 +256,8 @@ describe('Portal /verificadores, redirección de /admin y chip Verificador Andro
         expect(screen.getByText('Días activos continuos')).toBeInTheDocument();
         expect(screen.getByText('5 de 14 seguidos')).toBeInTheDocument();
         expect(screen.getByText('Google Play: 10 / 12 verificadores Android')).toBeInTheDocument();
-        const writeText = vi.fn().mockResolvedValue(undefined);
-        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-        fireEvent.click(screen.getByRole('button', { name: 'Link del panel' }));
-        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/admin`));
-        fireEvent.click(screen.getByRole('button', { name: 'Link verificadores' }));
-        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/verificadores`));
+        expect(screen.queryByRole('button', { name: 'Link del panel' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Link verificadores' })).toBeNull();
 
         const celdaUltimoUso = screen.getByText('android@gmail.com').closest('tr')?.querySelector('td[data-etiqueta="Último uso"]');
         expect(celdaUltimoUso).toBeTruthy();
