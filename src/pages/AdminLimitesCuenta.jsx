@@ -10,6 +10,8 @@ import { pedirAdmin } from '../utils/adminCuentas';
 import styles from './AdminLimitesCuenta.module.css';
 
 // [I18N-EXEMPT: panel interno del dueño, solo español]
+export const CLAVES_ESENCIALES = ['coach_mes', 'generacion_mes', 'fotos_dia', 'usd_mes'];
+
 export const FILAS_DE_TOPES = {
     coach_mes: { nombre: 'Mensajes del coach', periodo: 'este mes', icono: MessageCircle },
     coach_dia: { nombre: 'Mensajes del coach', periodo: 'últimas 24 horas', icono: MessageCircle },
@@ -38,6 +40,8 @@ const TEXTOS = {
     guardando: 'Guardando…',
     rango: (max) => `Escribe un número entre 0 y ${max}.`,
     ayuda: 'Toca un límite para cambiarlo solo para esta cuenta. Enter guarda, Esc cancela. Los regalos se suman encima.',
+    ajusteAvanzado: (n) => (n > 0 ? `Ajuste avanzado (${n} personalizados)` : 'Ajuste avanzado'),
+    ocultarAvanzado: 'Ocultar ajuste avanzado',
 };
 
 const fmt = (fila, v) => {
@@ -203,16 +207,85 @@ function FilaDeTope({ fila, userId, onCambio }) {
     );
 }
 
-export default function AdminLimitesCuenta({ ficha, onCambio }) {
+function FilaSoloLectura({ fila }) {
+    const conf = FILAS_DE_TOPES[fila.clave] || { nombre: fila.clave, periodo: '' };
+    const Icono = conf.icono || Clock;
+    const personalizado = fila.personalizado !== null && fila.personalizado !== undefined;
+    const usado = Number(fila.usado) || 0;
+    const limite = Number(fila.limite) || 0;
+    const nivel = nivelDe(usado, limite);
+    const pct = limite > 0 ? Math.min(100, (usado / limite) * 100) : (usado > 0 ? 100 : 0);
+    const queda = Math.max(0, limite - usado);
+
+    return (
+        <li className={`${styles.fila} ${styles.filaSimple}`} data-personalizado={personalizado ? 'true' : undefined} data-clave={fila.clave}>
+            <div className={styles.que}>
+                <span className={styles.icono} aria-hidden="true"><Icono size={16} strokeWidth={2.1} /></span>
+                <span className={styles.queTexto}>
+                    <span className={styles.nombre}>{conf.nombre}</span>
+                    <span className={styles.periodo}>{conf.periodo}</span>
+                </span>
+            </div>
+            <div className={styles.uso}>
+                <span className={styles.usoTexto}>
+                    <strong>{fmt(fila, usado)}</strong>
+                    {` de ${fmt(fila, limite)}`}
+                    <span className={styles.queda} data-nivel={nivel}>
+                        {` · ${queda > 0 ? TEXTOS.quedan(fmt(fila, queda)) : TEXTOS.agotado}`}
+                    </span>
+                </span>
+                <span className={styles.carril} aria-hidden="true">
+                    <span className={styles.barra} data-nivel={nivel} style={{ width: `${pct}%` }} />
+                </span>
+                {(fila.regalo > 0 || personalizado) && (
+                    <span className={styles.usoNota}>
+                        {[fila.regalo > 0 && TEXTOS.deRegalo(fmt(fila, fila.regalo)),
+                            personalizado && TEXTOS.personalizado].filter(Boolean).join(' · ')}
+                    </span>
+                )}
+            </div>
+        </li>
+    );
+}
+
+export default function AdminLimitesCuenta({ ficha, onCambio, simplificado = false }) {
+    const [avanzado, setAvanzado] = useState(false);
     if (ficha?.es_admin) return <p className={styles.ayuda}>{TEXTOS.sinLimites}</p>;
     const filas = Array.isArray(ficha?.limites) ? ficha.limites : [];
     if (filas.length === 0) return null;
+
+    if (simplificado && !avanzado) {
+        const porClave = new Map(filas.map((f) => [f.clave, f]));
+        const esenciales = CLAVES_ESENCIALES.map((k) => porClave.get(k)).filter(Boolean);
+        const visibles = esenciales.length > 0 ? esenciales : filas.slice(0, 4);
+        const personalizados = filas.filter((f) => f.personalizado !== null && f.personalizado !== undefined).length;
+        return (
+            <div className={styles.limites}>
+                <ul className={styles.lista}>
+                    {visibles.map((f) => <FilaSoloLectura key={f.clave} fila={f} />)}
+                </ul>
+                <div className={styles.pieAvanzado}>
+                    <button type="button" className={styles.volverPlan} onClick={() => setAvanzado(true)}>
+                        {TEXTOS.ajusteAvanzado(personalizados)}
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className={styles.limites}>
             <ul className={styles.lista}>
                 {filas.map((f) => <FilaDeTope key={f.clave} fila={f} userId={ficha.user_id} onCambio={onCambio} />)}
             </ul>
-            <p className={styles.ayuda}>{TEXTOS.ayuda}</p>
+            <div className={styles.pieAvanzado}>
+                <p className={styles.ayuda}>{TEXTOS.ayuda}</p>
+                {simplificado && (
+                    <button type="button" className={styles.volverPlan} onClick={() => setAvanzado(false)}>
+                        {TEXTOS.ocultarAvanzado}
+                    </button>
+                )}
+            </div>
         </div>
     );
 }

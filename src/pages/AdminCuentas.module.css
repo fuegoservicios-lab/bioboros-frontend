@@ -249,6 +249,20 @@
 
 .accionesGrupo { display: flex; flex-direction: column; gap: 0.45rem; }
 .acciones { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.presetsCortesia { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.35rem; }
+.presetBoton {
+    min-height: 30px;
+    padding: 0 0.65rem;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.presetBoton[data-activo="true"] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
 .ayudaAcciones { margin: 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.45; }
 
 .historial {

@@ -21,6 +21,7 @@
 }
 .fila:first-child { border-top: 0; }
 .fila[data-personalizado="true"] { box-shadow: inset 3px 0 0 var(--primary); }
+.filaSimple { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.7fr); }
 
 .que { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
 .icono {
@@ -139,6 +140,7 @@
 
 .error { margin: 0; font-size: 0.75rem; font-weight: 600; color: var(--danger-text, var(--danger)); text-align: right; }
 .ayuda { margin: 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.45; }
+.pieAvanzado { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
 
 @media (max-width: 760px) {
     .fila { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "que tope" "uso uso"; row-gap: 0.55rem; }

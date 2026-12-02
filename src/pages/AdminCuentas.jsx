@@ -46,6 +46,7 @@ const TEXTOS = {
     plan: 'Plan',
     paga: (p) => `paga ${p}`,
     cortesiaHasta: (f) => `Cortesía hasta el ${f}`,
+    alVencerVuelve: (p) => `al vencer vuelve a ${p}`,
     cortesiaSinFin: 'Cortesía sin fecha de fin',
     suscripcion: 'Suscripción',
     // [P1-PLAN-LOTE-1188] Quién cobra, no «de PayPal» a todo el mundo (una cuenta de Android no tiene nada que ver).
@@ -59,7 +60,12 @@ const TEXTOS = {
     regalarCreditos: 'Regalar créditos',
     recargar: 'Recargar al completo',
     cortesia: 'Plan de cortesía',
-    ayudaAcciones: '«Regalar créditos» suma cupo extra; «Recargar al completo» repone lo que ya gastó este mes.',
+    darPlus: 'Dar Plus',
+    volverAGratis: 'Volver a Gratis',
+    quitarCortesia: (p) => `Quitar cortesía (volver a ${p})`,
+    ayudaAcciones: '«Recargar al completo» reinicia el consumo del mes; «Regalar créditos» suma capacidad extra; «Plan de cortesía» activa Plus/Básico/Max con vencimiento automático.',
+    cortesiaVenceNota: 'Al vencer la fecha, la cuenta vuelve automáticamente a su plan base (Gratis si no tiene suscripción paga).',
+    presetsCortesia: [7, 15, 30, 90],
     ningunPlanMejor: 'Ya tiene el plan más alto.',
     historial: 'Historial de regalos',
     sinHistorial: 'Todavía no se le ha regalado nada.',
@@ -187,8 +193,10 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
     const [quitandoPruebaDe, setQuitandoPruebaDe] = useState(null);
     const quitandoPrueba = quitandoPruebaDe === ficha.user_id;
     const hayMejor = !ficha.es_admin && planesMejores(ficha.plan_pagado).length > 0;
+    const puedeDarPlus = !ficha.es_admin && planesMejores(ficha.plan_pagado).includes('plus') && ficha.plan_efectivo !== 'plus';
     const suscripcion = ficha.suscripcion || {};
     const regalos = Array.isArray(ficha.regalos) ? ficha.regalos : [];
+    const cortesiaActiva = regalos.find((r) => r.tipo === 'plan' && r.estado === 'vigente') || null;
 
     const cerrarQuitarPrueba = useCallback(() => setQuitandoPruebaDe(null), []);
     const quitarPrueba = async (motivo) => {
@@ -290,11 +298,19 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                         </>
                     )}
                 </div>
-                {Array.isArray(ficha.limites) && <AdminLimitesCuenta ficha={ficha} onCambio={onCambio} />}
+                {Array.isArray(ficha.limites) && <AdminLimitesCuenta ficha={ficha} onCambio={onCambio} simplificado />}
                 {ficha.es_admin ? <p className={styles.aviso}>{TEXTOS.esAdmin}</p> : (
                     <div className={styles.accionesGrupo}>
                         <div className={styles.acciones}>
-                            <button type="button" className={styles.primario} onClick={() => onAccion({ tipo: 'creditos' })}>{TEXTOS.regalarCreditos}</button>
+                            {puedeDarPlus && (
+                                <button type="button" className={styles.primario} onClick={() => onAccion({ tipo: 'cortesia', planInicial: 'plus' })}>{TEXTOS.darPlus}</button>
+                            )}
+                            {cortesiaActiva && (
+                                <button type="button" className={styles.boton} onClick={() => onAccion({ tipo: 'revocar', regalo: cortesiaActiva })}>
+                                    {ficha.plan_pagado === 'gratis' ? TEXTOS.volverAGratis : TEXTOS.quitarCortesia(NOMBRE_PLAN[ficha.plan_pagado] || ficha.plan_pagado)}
+                                </button>
+                            )}
+                            <button type="button" className={puedeDarPlus ? styles.boton : styles.primario} onClick={() => onAccion({ tipo: 'creditos' })}>{TEXTOS.regalarCreditos}</button>
                             <button type="button" className={styles.boton} onClick={() => onAccion({ tipo: 'completo' })}>{TEXTOS.recargar}</button>
                             <button
                                 type="button"
@@ -382,7 +398,9 @@ function Dialogo({ accion, ficha, onCerrar, onHecho }) {
     const [medidor, setMedidor] = useState('generacion');
     const [cantidad, setCantidad] = useState('10');
     const [hasta, setHasta] = useState('mes');
-    const [plan, setPlan] = useState(mejores[0] || 'ultra');
+    const [plan, setPlan] = useState(
+        accion.planInicial && mejores.includes(accion.planInicial) ? accion.planInicial : (mejores[0] || 'ultra'),
+    );
     const [fecha, setFecha] = useState('');
     const [sinFecha, setSinFecha] = useState(false);
     const [motivo, setMotivo] = useState('');
@@ -501,7 +519,25 @@ function Dialogo({ accion, ficha, onCerrar, onHecho }) {
                         </label>
                         <label className={styles.campo}>
                             <span className={styles.etiqueta}>{TEXTOS.hasta}</span>
+                            <div className={styles.presetsCortesia}>
+                                {TEXTOS.presetsCortesia.map((dias) => {
+                                    const objetivo = fechaLocal(dias);
+                                    const activo = !sinFecha && fecha === objetivo;
+                                    return (
+                                        <button
+                                            key={dias}
+                                            type="button"
+                                            className={styles.presetBoton}
+                                            data-activo={activo ? 'true' : undefined}
+                                            onClick={() => { setSinFecha(false); setFecha(objetivo); }}
+                                        >
+                                            {`${dias} días`}
+                                        </button>
+                                    );
+                                })}
+                            </div>
                             <input className={styles.input} type="date" min={fechaLocal(0)} max={fechaLocal(365)} value={fecha} disabled={sinFecha} onChange={(e) => setFecha(e.target.value)} />
+                            <span className={styles.ayuda}>{TEXTOS.cortesiaVenceNota}</span>
                         </label>
                         <label className={styles.opcion}>
                             <input type="checkbox" checked={sinFecha} onChange={(e) => setSinFecha(e.target.checked)} />
