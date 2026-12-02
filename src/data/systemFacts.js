@@ -56,12 +56,12 @@ export const FOOD_DB_FACTS = Object.freeze({
   dishFoods: 5431,
   brandedProducts: 7,
   brandedProductsLinked: 7,
-  nutrientValues: 1875514,
+  nutrientValues: 1879601,
   foodNames: 43927,
   foodConcepts: 1404,
   commercialSources: 15,
   driMicronutrients: 17,
-  panelNutrientsTotal: 58,
+  panelNutrientsTotal: 89,
   originCountries: Object.freeze(['AU', 'BR', 'CA', 'DK', 'DO', 'FR', 'GB', 'US']),
   measuredAt: '2026-12-02',
 });
@@ -72,5 +72,5 @@ export const FOOD_DB_NUTRIENTS_PANEL = FOOD_DB_FACTS.panelNutrientsTotal;
 export const FOOD_DB_NUTRIENT_VALUES = FOOD_DB_FACTS.nutrientValues;
 export const FOOD_DB_GENERIC_LABEL = '24,000+';
 export const FOOD_DB_TOTAL_LABEL = '29,000+';
-export const FOOD_DB_NUTRIENTS_PANEL_LABEL = '58';
+export const FOOD_DB_NUTRIENTS_PANEL_LABEL = '89';
 // END-DB-FACTS
