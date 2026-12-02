@@ -25,7 +25,6 @@ interface ScannerWindowLike extends Window {
     BarcodeDetector?: BarcodeDetectorConstructorLike;
     Capacitor?: {
         isPluginAvailable?: (name: string) => boolean;
-        isNativePlatform?: () => boolean;
     };
 }
 
