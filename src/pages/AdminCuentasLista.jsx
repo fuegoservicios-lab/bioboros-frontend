@@ -4,8 +4,9 @@
 // correos sin partirse a mitad de palabra en escritorio con columna fija al desplazar, copia rápida al
 // portapapeles, barra de selección destacada y botón para limpiar búsqueda.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy, Download, Monitor, Search, Smartphone, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Download, Monitor, RefreshCw, Search, Smartphone, Trash2, X } from 'lucide-react';
 import { fetchWithAuth } from '../config/api';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 import AdminDialogoMotivo from './AdminDialogoMotivo';
 import AdminDialogoEliminar from './AdminDialogoEliminar';
 import {
@@ -29,6 +30,16 @@ const TEXTOS = {
     descargar: 'Descargar CSV',
     descargando: 'Descargando…',
     errorCsv: 'No se pudo descargar el CSV.',
+    recargarPorPlan: 'Recargar por plan',
+    tituloRecargaMasiva: 'Recargar cupo del mes por plan',
+    grupoRecarga: 'Qué cuentas recargar',
+    calculandoRecarga: 'Calculando cuentas con consumo…',
+    resumenRecarga: (elegibles, conConsumo) => `${elegibles} cuentas en este grupo · ${conConsumo} con consumo este mes para recargar.`,
+    sinConsumoRecarga: 'Ninguna cuenta de este grupo tiene consumo este mes.',
+    confirmarRecarga: (n) => `Recargar ${n} ${n === 1 ? 'cuenta' : 'cuentas'}`,
+    recargandoMasivo: 'Recargando…',
+    recargaMasivaLista: (n) => `Listo: ${n} ${n === 1 ? 'cuenta recargada' : 'cuentas recargadas'}.`,
+    cancelar: 'Cancelar',
     seleccionarTodas: 'Seleccionar todas las de esta página',
     seleccionadas: (n) => (n === 1 ? '1 seleccionada' : `${n} seleccionadas`),
     marcarSeleccionadas: 'Marcar como prueba',
@@ -499,6 +510,10 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
                         {linkVerifCopiado ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={14} strokeWidth={2.2} aria-hidden="true" />}
                         {linkVerifCopiado ? TEXTOS.linkVerificadoresCopiado : TEXTOS.copiarLinkVerificadores}
                     </button>
+                    <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={() => setDialogo('recargar_masivo')}>
+                        <RefreshCw size={14} strokeWidth={2.2} aria-hidden="true" />
+                        {TEXTOS.recargarPorPlan}
+                    </button>
                     <button type="button" className={`${base.boton} ${styles.botonIcono}`} onClick={descargar} aria-disabled={descargando || undefined}>
                         <Download size={14} strokeWidth={2.2} aria-hidden="true" />
                         {descargando ? TEXTOS.descargando : TEXTOS.descargar}
@@ -662,6 +677,87 @@ export default function AdminCuentasLista({ version = 0, oculta = false, onDispo
                     onCerrar={cerrarDialogo}
                 />
             )}
+            {dialogo === 'recargar_masivo' && (
+                <DialogoRecargarPorPlan
+                    onTerminar={() => { cerrarDialogo(); reintentar(); }}
+                    onCerrar={cerrarDialogo}
+                />
+            )}
         </section>
+    );
+}
+
+// [I18N-EXEMPT: panel interno del dueño, solo español]
+const GRUPOS_RECARGA = [
+    ['pagos', 'Todas las suscripciones de pago (Básico + Plus + Max)'],
+    ['basic', 'Solo Básico'],
+    ['plus', 'Solo Plus'],
+    ['ultra', 'Solo Max'],
+    ['gratis', 'Solo Gratis'],
+    ['todos', 'Todas las cuentas'],
+];
+
+function DialogoRecargarPorPlan({ onTerminar, onCerrar }) {
+    const idTitulo = useId();
+    const [filtro, setFiltro] = useState('pagos');
+    const [conteo, setConteo] = useState(null);
+    const [cargando, setCargando] = useState(true);
+    const [enviando, setEnviando] = useState(false);
+    const [error, setError] = useState('');
+    const enviandoRef = useRef(false);
+
+    const cerrar = useCallback(() => { if (!enviandoRef.current) onCerrar(); }, [onCerrar]);
+    const { containerRef } = useModalAccessibility({ isOpen: true, onClose: cerrar });
+
+    useEffect(() => {
+        let vivo = true;
+        setCargando(true);
+        setError('');
+        pedirAdmin('/api/admin/recargar-masivo', { filtro, solo_contar: true })
+            .then((d) => { if (vivo) setConteo(d); })
+            .catch((e) => { if (vivo) setError(e?.message || 'No se pudo calcular.'); })   // [I18N-EXEMPT: panel interno del dueño]
+            .finally(() => { if (vivo) setCargando(false); });
+        return () => { vivo = false; };
+    }, [filtro]);
+
+    const enviar = async (e) => {
+        e.preventDefault();
+        if (enviandoRef.current || cargando || !conteo?.con_consumo) return;
+        enviandoRef.current = true;
+        setEnviando(true);
+        setError('');
+        try {
+            await pedirAdmin('/api/admin/recargar-masivo', { filtro, solo_contar: false });
+            onTerminar();
+        } catch (err) {
+            enviandoRef.current = false;
+            setEnviando(false);
+            setError(err?.message || 'No se pudo recargar el grupo.');   // [I18N-EXEMPT: panel interno del dueño]
+        }
+    };
+
+    const conConsumo = Number(conteo?.con_consumo) || 0;
+    return (
+        <div className={base.velo} role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
+            <form ref={containerRef} className={base.dialogo} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1} onSubmit={enviar}>
+                <h3 id={idTitulo} className={base.dialogoTitulo}>{TEXTOS.tituloRecargaMasiva}</h3>
+                <label className={base.campo}>
+                    <span className={base.etiqueta}>{TEXTOS.grupoRecarga}</span>
+                    <select className={base.input} value={filtro} onChange={(e) => setFiltro(e.target.value)} disabled={enviando}>
+                        {GRUPOS_RECARGA.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                </label>
+                <p className={base.ayuda}>
+                    {cargando ? TEXTOS.calculandoRecarga : (conConsumo > 0 ? TEXTOS.resumenRecarga(conteo.elegibles, conConsumo) : TEXTOS.sinConsumoRecarga)}
+                </p>
+                {error && <p className={base.error} role="alert">{error}</p>}
+                <div className={base.pie}>
+                    <button type="button" className={base.boton} onClick={cerrar} disabled={enviando}>{TEXTOS.cancelar}</button>
+                    <button type="submit" className={base.primario} disabled={cargando || enviando || conConsumo < 1}>
+                        {enviando ? TEXTOS.recargandoMasivo : TEXTOS.confirmarRecarga(conConsumo)}
+                    </button>
+                </div>
+            </form>
+        </div>
     );
 }

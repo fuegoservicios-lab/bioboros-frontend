@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 vi.mock('../config/api', () => ({ fetchWithAuth: vi.fn() }));
 import { fetchWithAuth } from '../config/api';
+import AdminCuentasLista from '../pages/AdminCuentasLista';
 import AdminLimitesCuenta from '../pages/AdminLimitesCuenta';
 import AdminPage from '../pages/AdminPage';
 
@@ -124,5 +125,33 @@ describe('AdminCuentas simplificado', () => {
 
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(llamadas.some((x) => x.url.includes('/api/admin/regalos/g-plus-1/revocar'))).toBe(true);
+    });
+
+    it('AdminCuentasLista permite recargar en bloque por plan desde el botón Recargar por plan', async () => {
+        const llamadas = [];
+        fetchWithAuth.mockImplementation(async (url, opciones = {}) => {
+            llamadas.push({ url, body: opciones?.body ? JSON.parse(opciones.body) : null });
+            if (url.startsWith('/api/admin/cuentas?')) {
+                return okJson({ cuentas: [], total: 0, pagina: 1, paginas: 1 });
+            }
+            if (url === '/api/admin/recargar-masivo') {
+                const body = JSON.parse(opciones.body);
+                if (body.solo_contar) return okJson({ ok: true, filtro: body.filtro, elegibles: 6, con_consumo: 3 });
+                return okJson({ ok: true, filtro: body.filtro, elegibles: 6, recargadas: 3, omitidas: 3 });
+            }
+            return okJson({ detail: 'no' }, 404);
+        });
+
+        render(<AdminCuentasLista />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Recargar por plan' }));
+        const dialogo = screen.getByRole('dialog', { name: 'Recargar cupo del mes por plan' });
+        expect(await within(dialogo).findByText(/6 cuentas en este grupo · 3 con consumo este mes/)).toBeInTheDocument();
+
+        fireEvent.change(within(dialogo).getByLabelText('Qué cuentas recargar'), { target: { value: 'plus' } });
+        const btnConfirmar = await within(dialogo).findByRole('button', { name: 'Recargar 3 cuentas' });
+        fireEvent.click(btnConfirmar);
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(llamadas.some((x) => x.url === '/api/admin/recargar-masivo' && x.body?.filtro === 'plus' && x.body?.solo_contar === false)).toBe(true);
     });
 });

@@ -57,13 +57,12 @@ const TEXTOS = {
     coach: 'Mensajes del coach este mes',
     deRegalo: (n) => `incluye +${n} de regalo`,
     sinTope: 'Sin tope',
-    regalarCreditos: 'Regalar créditos',
     recargar: 'Recargar al completo',
+    recargando: 'Recargando…',
     cortesia: 'Plan de cortesía',
-    darPlus: 'Dar Plus',
     volverAGratis: 'Volver a Gratis',
     quitarCortesia: (p) => `Quitar cortesía (volver a ${p})`,
-    ayudaAcciones: '«Recargar al completo» reinicia el consumo del mes; «Regalar créditos» suma capacidad extra; «Plan de cortesía» activa Plus/Básico/Max con vencimiento automático.',
+    ayudaAcciones: '«Recargar al completo» reinicia en un clic el consumo del mes; «Plan de cortesía» activa Plus/Básico/Max con vencimiento automático.',
     cortesiaVenceNota: 'Al vencer la fecha, la cuenta vuelve automáticamente a su plan base (Gratis si no tiene suscripción paga).',
     presetsCortesia: [7, 15, 30, 90],
     ningunPlanMejor: 'Ya tiene el plan más alto.',
@@ -191,11 +190,30 @@ function Medidor({ titulo, m, esAdmin }) {
 export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }) {
     const [copiado, setCopiado] = useState(false);
     const [quitandoPruebaDe, setQuitandoPruebaDe] = useState(null);
+    const [recargandoDirecto, setRecargandoDirecto] = useState(false);
+    const [errorRecarga, setErrorRecarga] = useState('');
     const quitandoPrueba = quitandoPruebaDe === ficha.user_id;
     const hayMejor = !ficha.es_admin && planesMejores(ficha.plan_pagado).length > 0;
+    const faltaGen = Math.max(0, (Number(ficha.creditos?.usados) || 0) - (Number(ficha.creditos?.regalo) || 0));
+    const faltaCoach = Math.max(0, (Number(ficha.coach?.usados) || 0) - (Number(ficha.coach?.regalo) || 0));
+    const hayQueRecargar = !ficha.es_admin && (faltaGen >= 1 || faltaCoach >= 1);
     const suscripcion = ficha.suscripcion || {};
     const regalos = Array.isArray(ficha.regalos) ? ficha.regalos : [];
     const cortesiaActiva = regalos.find((r) => r.tipo === 'plan' && r.estado === 'vigente') || null;
+
+    const recargarDirecto = async () => {
+        if (recargandoDirecto || !hayQueRecargar) return;
+        setRecargandoDirecto(true);
+        setErrorRecarga('');
+        try {
+            const datos = await pedirAdmin(`/api/admin/cuentas/${encodeURIComponent(ficha.user_id)}/recargar-todo`, {});
+            onCambio?.(datos?.cuenta || null);
+        } catch (err) {
+            setErrorRecarga(err?.message || 'No se pudo recargar; no se hizo ningún cambio.');
+        } finally {
+            setRecargandoDirecto(false);
+        }
+    };
 
     const cerrarQuitarPrueba = useCallback(() => setQuitandoPruebaDe(null), []);
     const quitarPrueba = async (motivo) => {
@@ -301,8 +319,15 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                 {ficha.es_admin ? <p className={styles.aviso}>{TEXTOS.esAdmin}</p> : (
                     <div className={styles.accionesGrupo}>
                         <div className={styles.acciones}>
-                            <button type="button" className={styles.primario} onClick={() => onAccion({ tipo: 'creditos' })}>{TEXTOS.regalarCreditos}</button>
-                            <button type="button" className={styles.boton} onClick={() => onAccion({ tipo: 'completo' })}>{TEXTOS.recargar}</button>
+                            <button
+                                type="button"
+                                className={styles.primario}
+                                onClick={recargarDirecto}
+                                disabled={!hayQueRecargar || recargandoDirecto}
+                                title={hayQueRecargar ? undefined : TEXTOS.nadaQueRecargar}
+                            >
+                                {recargandoDirecto ? TEXTOS.recargando : TEXTOS.recargar}
+                            </button>
                             <button
                                 type="button"
                                 className={styles.boton}
@@ -318,6 +343,7 @@ export function Ficha({ ficha, onAccion, onCambio, onVerDetalle, refVerDetalle }
                                 </button>
                             )}
                         </div>
+                        {errorRecarga && <p className={styles.error} role="alert">{errorRecarga}</p>}
                         <p className={styles.ayudaAcciones}>{TEXTOS.ayudaAcciones}</p>
                     </div>
                 )}

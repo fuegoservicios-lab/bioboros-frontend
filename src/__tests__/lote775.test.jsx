@@ -92,38 +92,18 @@ describe('[775] /admin · Cuentas', () => {
         expect(await screen.findByText('No hay ninguna cuenta con ese correo.')).toBeInTheDocument();
     });
 
-    it('regalar créditos: motivo obligatorio, efecto a la vista y la ficha se actualiza', async () => {
+    it('no muestra Regalar créditos y recargar al completo recarga en 1 clic sin modal', async () => {
         servidor([
             ['/api/admin/cuentas/buscar', async () => respuesta({ cuenta: ficha() })],
-            [`/api/admin/cuentas/${UID}/creditos`, async () => respuesta({ ok: true, cuenta: ficha({ creditos: { usados: 3, plan: 50, regalo: 20, tope: 70 } }) })],
+            [`/api/admin/cuentas/${UID}/recargar-todo`, async () => respuesta({ ok: true, cuenta: ficha({ creditos: { usados: 3, plan: 50, regalo: 3, tope: 53 } }) })],
         ]);
         await buscar();
-        fireEvent.click(await screen.findByRole('button', { name: 'Regalar créditos' }));
-        const dialogo = screen.getByRole('dialog', { name: 'Regalar créditos' });
-        fireEvent.change(within(dialogo).getByLabelText('Cantidad'), { target: { value: '20' } });
-        expect(within(dialogo).getByText('3/50 → 3/70')).toBeInTheDocument();
-        const enviar = within(dialogo).getByRole('button', { name: 'Regalar 20 créditos' });
-        expect(enviar).toBeDisabled();
-        fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'compensación' } });
-        expect(enviar).toBeEnabled();
-        fireEvent.click(enviar);
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(JSON.parse(ultima().opciones.body)).toEqual({ medidor: 'generacion', modo: 'sumar', cantidad: 20, hasta: 'mes', motivo: 'compensación' });
-        expect(screen.getByText('incluye +20 de regalo')).toBeInTheDocument();
-    });
-
-    it('recargar al completo propone justo lo gastado del plan', async () => {
-        servidor([
-            ['/api/admin/cuentas/buscar', async () => respuesta({ cuenta: ficha() })],
-            [`/api/admin/cuentas/${UID}/creditos`, async () => respuesta({ ok: true, cuenta: ficha() })],
-        ]);
-        await buscar();
-        fireEvent.click(await screen.findByRole('button', { name: 'Recargar al completo' }));
-        const dialogo = screen.getByRole('dialog', { name: 'Recargar al completo' });
-        fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'fallo del 27' } });
-        fireEvent.click(within(dialogo).getByRole('button', { name: 'Recargar 3' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(JSON.parse(ultima().opciones.body)).toEqual({ medidor: 'generacion', modo: 'completo', hasta: 'mes', motivo: 'fallo del 27' });
+        expect(await screen.findByRole('button', { name: 'Recargar al completo' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Regalar créditos' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Recargar al completo' }));
+        await waitFor(() => expect(screen.getByText('incluye +3 de regalo')).toBeInTheDocument());
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(ultima().url).toBe(`/api/admin/cuentas/${UID}/recargar-todo`);
     });
 
     it('cortesía: solo planes mejores que el pagado, y fecha o «sin fecha»', async () => {
@@ -173,24 +153,24 @@ describe('[775] /admin · Cuentas', () => {
     it('un error del servidor se ve dentro del diálogo', async () => {
         servidor([
             ['/api/admin/cuentas/buscar', async () => respuesta({ cuenta: ficha() })],
-            [`/api/admin/cuentas/${UID}/creditos`, async () => respuesta({ detail: 'No se pudo registrar la acción; no se hizo ningún cambio.' }, 503)],
+            [`/api/admin/cuentas/${UID}/cortesia`, async () => respuesta({ detail: 'No se pudo registrar la acción; no se hizo ningún cambio.' }, 503)],
         ]);
         await buscar();
-        fireEvent.click(await screen.findByRole('button', { name: 'Regalar créditos' }));
-        const dialogo = screen.getByRole('dialog', { name: 'Regalar créditos' });
+        fireEvent.click(await screen.findByRole('button', { name: 'Plan de cortesía' }));
+        const dialogo = screen.getByRole('dialog', { name: 'Dar un plan de cortesía' });
+        fireEvent.click(within(dialogo).getByLabelText('Sin fecha de fin'));
         fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'compensación' } });
-        fireEvent.click(within(dialogo).getByRole('button', { name: 'Regalar 10 créditos' }));
+        fireEvent.click(within(dialogo).getByRole('button', { name: 'Dar Plus de cortesía' }));
         expect(await within(dialogo).findByRole('alert')).toHaveTextContent('No se pudo registrar la acción');
     });
 
     it('el diálogo atrapa el foco (Tab no se escapa a la Ficha detrás del velo) y ESC lo cierra', async () => {
         // [FIX ROUND 1 · 2026-09-28] Sin useModalAccessibility, Tab/Shift+Tab se escapaba del diálogo a los
-        // botones de acción de la Ficha (Regalar créditos / Recargar al completo / Plan de cortesía) detrás
-        // del velo — activar uno cambiaba `accion` sobre el mismo diálogo abierto.
+        // botones de acción de la Ficha detrás del velo — activar uno cambiaba `accion` sobre el mismo diálogo abierto.
         servidor([['/api/admin/cuentas/buscar', async () => respuesta({ cuenta: ficha() })]]);
         await buscar();
-        fireEvent.click(await screen.findByRole('button', { name: 'Regalar créditos' }));
-        const dialogo = screen.getByRole('dialog', { name: 'Regalar créditos' });
+        fireEvent.click(await screen.findByRole('button', { name: 'Plan de cortesía' }));
+        const dialogo = screen.getByRole('dialog', { name: 'Dar un plan de cortesía' });
 
         const focosables = [...dialogo.querySelectorAll(
             'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
@@ -207,7 +187,7 @@ describe('[775] /admin · Cuentas', () => {
         expect(document.activeElement).toBe(ultimo);
         expect(dialogo.contains(document.activeElement)).toBe(true);
         // Los botones de la Ficha (detrás del velo) siguen sin foco y el diálogo sigue siendo el mismo.
-        expect(screen.getByRole('dialog', { name: 'Regalar créditos' })).toBe(dialogo);
+        expect(screen.getByRole('dialog', { name: 'Dar un plan de cortesía' })).toBe(dialogo);
 
         fireEvent.keyDown(document, { key: 'Escape' });
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
