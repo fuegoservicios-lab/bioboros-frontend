@@ -34,19 +34,28 @@ const LlamaDeRacha = ({ racha = 0, tramo, escudos = 0, escudosMax = 2, onAbrir =
                     </span>
                 </span>
             </span>
+            {/* [P1-PLAN-LOTE-1252] «×1» no multiplica nada y dos escudos huecos con «0/2» no decían «se acabaron»:
+                el multiplicador sale solo cuando suma y los escudos dicen en palabras cuántos quedan. */}
             <span className={styles.llamaPie} aria-hidden="true">
-                <span className={styles.mult}>×{mult}</span>
-                <span className={styles.escudos}>
-                    {Array.from({ length: escudosMax }, (_, i) => (
-                        <Shield
-                            key={i}
-                            size={12}
-                            strokeWidth={2.5}
-                            className={i < escudos ? styles.escudoLleno : styles.escudoVacio}
-                        />
-                    ))}
-                    <span className={styles.escudosCuenta}>{escudos}/{escudosMax}</span>
-                </span>
+                {(tramo?.mult || 1) > 1 && <span className={styles.mult}>×{mult}</span>}
+                {escudos > 0 ? (
+                    <span className={styles.escudos}>
+                        {Array.from({ length: escudosMax }, (_, i) => (
+                            <Shield
+                                key={i}
+                                size={12}
+                                strokeWidth={2.5}
+                                className={i < escudos ? styles.escudoLleno : styles.escudoVacio}
+                            />
+                        ))}
+                        <span className={styles.escudosCuenta}>{escudos}/{escudosMax}</span>
+                    </span>
+                ) : (
+                    <span className={`${styles.escudos} ${styles.escudosAgotados}`}>
+                        <Shield size={12} strokeWidth={2.5} className={styles.escudoVacio} />
+                        {t('Sin escudos')}
+                    </span>
+                )}
             </span>
         </Contenedor>
     );

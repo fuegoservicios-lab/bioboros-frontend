@@ -746,7 +746,9 @@ const SemanaEnProgreso = ({
                                     <span className={styles.centro}>
                                         {d.estado === 'meta' && <Check size={16} strokeWidth={3.25} aria-hidden="true" />}
                                         {futuro && <Lock size={12} strokeWidth={2.5} aria-hidden="true" />}
-                                        {d.estado !== 'meta' && !futuro && Number(d.iso.slice(8))}
+                                        {/* [P1-PLAN-LOTE-1252] el escudo va DENTRO del anillo: suelto debajo parecía una insignia más */}
+                                        {salvado && <Shield size={15} strokeWidth={2.5} aria-hidden="true" />}
+                                        {d.estado !== 'meta' && !futuro && !salvado && Number(d.iso.slice(8))}
                                     </span>
                                     {d.estado === 'pasado' && (
                                         <span className={styles.exceso}><Plus size={9} strokeWidth={4} aria-hidden="true" /></span>
@@ -758,9 +760,6 @@ const SemanaEnProgreso = ({
                             </span>
                             {puntosDelDia.get(d.iso) > 0 && (
                                 <span className={styles.ptsDia} aria-hidden="true">+{formatNumber(puntosDelDia.get(d.iso))}</span>
-                            )}
-                            {salvado && (
-                                <span className={styles.escudoDia} aria-hidden="true"><Shield size={12} strokeWidth={2.5} /></span>
                             )}
                         </motion.button>
                     );

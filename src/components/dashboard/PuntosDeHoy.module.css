@@ -150,13 +150,14 @@ button.llama:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .llamaPie {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 0.4rem;
     padding-top: 0.32rem;
     border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
 
 .mult {
+    margin-right: auto;
     padding: 0.05rem 0.38rem;
     border-radius: var(--radius-full);
     font-size: 0.75rem;
@@ -173,6 +174,13 @@ button.llama:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 }
 .escudoLleno { color: var(--primary); fill: color-mix(in srgb, var(--primary) 35%, transparent); }
 .escudoVacio { color: color-mix(in srgb, var(--text-muted) 45%, transparent); }
+.escudosAgotados {
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 650;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
 .escudosCuenta {
     margin-left: 0.1rem;
     font-size: 0.75rem;
@@ -564,20 +572,15 @@ button.llama:focus-visible { outline: 2px solid var(--primary); outline-offset: 
         align-self: center;
         justify-self: end;
     }
+    /* [P1-PLAN-LOTE-1252] el pliegue ocupa el ancho entero: en la columna 1 sola acababa a media tarjeta (con ×1 no
+       hay «Hasta N pts» y la columna 2 quedaba vacía). «Hasta N pts» vive dentro del pliegue, como en el teléfono. */
     .logrosTituloWrap {
-        grid-column: 1;
+        grid-column: 1 / -1;
         grid-row: 2;
         align-self: center;
         margin-top: 0.75rem;
     }
-    .maxHoy {
-        grid-column: 2;
-        grid-row: 2;
-        justify-self: end;
-        align-self: center;
-        margin-top: 0.75rem;
-    }
-    .logrosMetaMax { display: none; }
+    .maxHoy { display: none; }
     .comoFunciona { margin-top: 0; }
     .logros {
         grid-column: 1 / -1;

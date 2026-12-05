@@ -641,17 +641,18 @@
     color: var(--primary);
     font-variant-numeric: tabular-nums;
 }
-.escudoDia {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 0.15rem;
-    color: var(--primary);
-}
-.diaEscudo .anillo {
-    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary) 45%, transparent);
+/* [P1-PLAN-LOTE-1252] Día salvado por un escudo: aro entero en el azul del escudo, disco suave y el escudo en el centro
+   (antes: aro punteado de «sin dato» + un escudito suelto debajo que se leía como insignia y no como «protegido»). */
+.diaEscudo .pista { stroke: color-mix(in srgb, var(--primary) 70%, transparent); stroke-dasharray: none; }
+.diaEscudo .anillo::before {
+    content: '';
+    position: absolute;
+    inset: 16%;
     border-radius: 50%;
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
+.diaEscudo .centro { color: var(--primary); }
+.diaEscudo .centro svg { fill: color-mix(in srgb, var(--primary) 30%, transparent); }
 .vacioEscudo {
     display: inline-flex;
     align-items: center;
