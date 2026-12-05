@@ -65,8 +65,9 @@ describe('lote 167 · los errores del generador, por código fuera del español'
 
 describe('lote 167 · lo que estaba fijo en los cinco idiomas', () => {
     it('el saludo del panel se vuelve a elegir al cambiar de idioma (y cuando llega su catálogo)', () => {
-        const d = leer('src/pages/Dashboard.jsx');
-        expect(d).toContain('useEffect(() => { setG(_pickGreeting()); }, [locale, catalogVersion]);');
+        // [P1-PLAN-LOTE-1242] El saludo salió de Dashboard.jsx a features/dashboard/RotatingGreeting.tsx.
+        const d = leer('src/features/dashboard/RotatingGreeting.tsx');
+        expect(d).toMatch(/useEffect\(\(\) => \{\s*setG\(pickGreeting\(\)\);\s*\}, \[locale, catalogVersion\]\);/);
     });
 
     it('la hora de «Me lo comí» sale en el formato del idioma', async () => {

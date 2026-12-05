@@ -75,6 +75,8 @@ const DetalleNutriente = ({ f, unit, value, cov, meta, target, techo, partial, t
 DetalleNutriente.propTypes = { f: PropTypes.object, unit: PropTypes.string, value: PropTypes.number, cov: PropTypes.object, meta: PropTypes.object, target: PropTypes.number, techo: PropTypes.bool, partial: PropTypes.bool, t: PropTypes.func, plan: PropTypes.bool };
 /** [P1-PLAN-LOTE-1207 · F3] Grupos de «Ver todos». Solo se muestra un filtro si tiene filas. */
 const GRUPOS = ['minerales', 'vitaminas', 'grasas', 'aminoacidos', 'otros'];
+/** Orden de las secciones en «Ver todos»: la fibra (en «otros») no puede quedar detrás de veinte aminoácidos. */
+const ORDEN_LISTA = ['minerales', 'vitaminas', 'otros', 'grasas', 'aminoacidos'];
 const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true, sourcesContext = null, soloAmpliados = false, plan = false }) => {
     const t = useT();
     const wrapRef = useRef(null);
@@ -88,7 +90,12 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
     const rows = filasMicros(t, { soloAmpliados });
     // [P1-PLAN-LOTE-1209 · F4] panel por condición (ordena las filas en `filasMicros`) y derivados del día o del plan
     const condiciones = condicionesVigentes();
-    const visible = (expanded ? rows : rows.slice(0, BASE)).filter((f) => group === 'all' || grupoDeFila(f) === group);
+    const filtradas = (expanded ? rows : rows.slice(0, BASE)).filter((f) => group === 'all' || grupoDeFila(f) === group);
+    // [P1-PLAN-LOTE-1250] «Ver todos» sin filtro va POR GRUPO (orden estable: dentro de cada uno, lo prioritario y las 17
+    // primero); sin esto las 17 y el panel ampliado se intercalaban y «Minerales» salía dos veces.
+    const visible = expanded && group === 'all'
+        ? filtradas.map((f, i) => [f, i]).sort((x, y) => ORDEN_LISTA.indexOf(grupoDeFila(x[0])) - ORDEN_LISTA.indexOf(grupoDeFila(y[0])) || x[1] - y[1]).map(([f]) => f)
+        : filtradas;
     const etiquetaGrupo = { minerales: t('Minerales'), vitaminas: t('Vitaminas'), grasas: t('Grasas'), aminoacidos: t('Aminoácidos'), otros: t('Otros') };
     const filtros = [['all', t('Todos'), rows.length], ...GRUPOS.map((id) => [id, etiquetaGrupo[id], rows.filter((f) => grupoDeFila(f) === id).length]).filter(([, , n]) => n > 0)];
     const hayMetas = !!(metas && Object.keys(metas).length);
@@ -111,7 +118,7 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
             {filtros.map(([id, label, n]) => <button type="button" key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>{label}<span className={styles.filterCount} aria-hidden="true">{n}</span></button>)}
         </div>}
         <div className={styles.sheet}>
-            <ul className={styles.list}>{visible.map((f) => {
+            <ul className={`${styles.list} ${expanded ? styles.listAll : ''}`}>{visible.flatMap((f, idx) => {
                 const value = cantidadMicro(micros?.[f.key]);
                 const cov = coberturaMicro(f.key, value, coverage);
                 const meta = metas?.[f.key];
@@ -123,18 +130,27 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
                 const unit = f.key === 'vit_a_mcg' ? 'mcg RAE' : f.unit;
                 const state = value === null || !target ? '' : techo ? (ratio > 1 ? styles.over : ratio > .85 ? styles.near : styles.ok) : ratio >= 1 ? styles.done : '';
                 const extra = rows.indexOf(f) - BASE;
-                return <li className={`${styles.row} ${abiertos.has(f.key) ? styles.rowOpen : ''} ${extra >= 0 ? styles.rowNew : ''}`} style={extra >= 0 ? { '--i': extra } : undefined} key={f.key}>
+                // [P1-PLAN-LOTE-1250] Sin meta no hay barra que llenar: la fila es UN renglón (nombre · cifra), no una pista vacía.
+                const linea = !(target > 0);
+                const nombre = <span className={styles.name}>
+                    <span className={`${styles.dot} ${value === null ? styles.dotNone : partial ? styles.dotPartial : styles.dotFull}`} aria-hidden="true" />
+                    <span className={styles.label}>{f.label}{techo && <span className={styles.tag} title={t('Máximo recomendado')}>{t('máx.')}</span>}</span>
+                    <span className={styles.srOnly}>{status}</span>
+                </span>;
+                const cifra = <span className={styles.value}><b>{formatoMicro(value, unit)}{partial && value !== null ? <span className={styles.atLeast} title={t('Al menos: faltan datos de alguna comida')}>+</span> : ''}</b>{target > 0 ? ` / ${formatoMicro(target, unit)}` : ''} {unit}</span>;
+                // En «Ver todos» sin filtro, cada grupo abre con su rótulo: 89 renglones seguidos no se pueden leer.
+                const grupo = expanded && group === 'all' ? grupoDeFila(f) : null;
+                const cabecera = grupo && (idx === 0 || grupoDeFila(visible[idx - 1]) !== grupo)
+                    ? [<li key={`g-${grupo}`} className={styles.groupHead}><span>{etiquetaGrupo[grupo]}</span><small>{rows.filter((r) => grupoDeFila(r) === grupo).length}</small></li>] : [];
+                return [...cabecera, <li className={`${styles.row} ${abiertos.has(f.key) ? styles.rowOpen : ''} ${extra >= 0 ? styles.rowNew : ''} ${linea ? styles.rowLinea : ''}`} style={extra >= 0 ? { '--i': Math.min(extra, 10) } : undefined} key={f.key}>
                     {/* Toda la fila abre el detalle: en el teléfono el blanco es la fila entera, no un renglón suelto. */}
                     <details className={styles.evidence} onToggle={(e) => alternar(f.key, e.currentTarget.open)}>
                         <summary>
-                            <div className={styles.rowTop}>
-                                <span className={styles.name}>
-                                    <span className={`${styles.dot} ${value === null ? styles.dotNone : partial ? styles.dotPartial : styles.dotFull}`} aria-hidden="true" />
-                                    <span className={styles.label}>{f.label}{techo && <span className={styles.tag} title={t('Máximo recomendado')}>{t('máx.')}</span>}</span>
-                                    <span className={styles.srOnly}>{status}</span>
-                                </span>
-                                <span className={styles.value}><b>{formatoMicro(value, unit)}{partial && value !== null ? <span className={styles.atLeast} title={t('Al menos: faltan datos de alguna comida')}>+</span> : ''}</b>{target > 0 ? ` / ${formatoMicro(target, unit)}` : ''} {unit}</span>
-                            </div>
+                            {linea ? <div className={styles.rowLine}>
+                                {nombre}{cifra}
+                                <ChevronDown className={styles.evidenceChevron} size={15} strokeWidth={2.2} aria-hidden="true" />
+                            </div> : <>
+                            <div className={styles.rowTop}>{nombre}{cifra}</div>
                             <div className={styles.meter}>
                                 <div className={styles.track} {...(value !== null && target > 0 ? { role: 'progressbar', 'aria-label': f.label, 'aria-valuemin': 0, 'aria-valuemax': target, 'aria-valuenow': Math.min(value, target), 'aria-valuetext': `${partial ? t('al menos') + ' ' : ''}${formatoMicro(value, unit)} ${unit} · ${status}` } : {})}>
                                     <div className={`${styles.fill} ${state}`} style={{ width: `${Math.min(100, Math.round(ratio * 100))}%` }} />
@@ -146,10 +162,11 @@ const MicrosList = ({ micros, coverage, metas, compact = false, showNotes = true
                             </div>
                             {techo && value !== null && target > 0 && value > target && <span className={styles.limitNote}>{`${t('{n} {unit} sobre el máximo recomendado ({pct})', { n: formatoMicro(value - target, unit), unit, pct: formatPercent(Math.round(ratio * 100)) })}${partial ? ` · ${t('puede ser más')}` : ''}`}</span>}
                             {!compact && techo && !partial && value !== null && target > value && <span className={styles.ceilingRemaining}>{t('A {n} {unit} del máximo recomendado', { n: formatoMicro(target - value, unit), unit })}</span>}
+                            </>}
                         </summary>
                         {abiertos.has(f.key) && <DetalleNutriente f={f} unit={unit} value={value} cov={cov} meta={meta} target={target} techo={techo} partial={partial} t={t} plan={plan} />}
                     </details>
-                </li>;
+                </li>];
             })}</ul>
             <button type="button" className={styles.expand} aria-expanded={expanded} onClick={alternarLista}>
                 <span className={styles.expandIcon} aria-hidden="true"><FlaskConical size={15} strokeWidth={2.2} /></span>

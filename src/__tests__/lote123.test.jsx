@@ -90,7 +90,11 @@ describe('los contratos', () => {
     it('la clave de la foto no cambia entre la versión local y la del servidor, y el visor conserva la completa', () => {
         const chat = leer('pages/AgentPage.jsx');
         // [P1-PLAN-LOTE-695] la tercera: la burbuja GUARDADA de la foto que espera sus respuestas conserva la misma clave
-        expect((chat.match(/clientKey: item\.id,/g) || []).length).toBe(3);
+        // [P1-PLAN-LOTE-1242] esa tercera vive ahora en `features/coach/coachStream.ts::buildPendingPhotoBubble`.
+        expect((chat.match(/clientKey: item\.id,/g) || []).length).toBe(2);
+        const stream = leer('features/coach/coachStream.ts');
+        const pendiente = stream.slice(stream.indexOf('export function buildPendingPhotoBubble('));
+        expect(pendiente).toContain('clientKey: item.id,');
         expect(chat).toContain('fullUrl: item.image_url || item.url || item.thumbDataUrl,');
         expect(leer('components/agent/MessageBubble.jsx'))
             .toContain('const key = attachment.clientKey || attachment.id || attachment.attachment_id ||');

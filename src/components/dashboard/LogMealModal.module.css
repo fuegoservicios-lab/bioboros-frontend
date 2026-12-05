@@ -678,6 +678,23 @@
 
 .customNote { color: var(--primary, #4F46E5); font-weight: 600; }
 
+/* [P1-PLAN-LOTE-1249 · BD-6] «Sugerir que lo añadamos»: enlace, no un tercer botón sólido en el recuadro. */
+.sugerirBtn {
+    align-self: flex-start;
+    padding: 0.35rem 0;
+    min-height: 32px;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--primary, #4F46E5);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+.sugerirBtn:disabled { opacity: 0.6; cursor: progress; }
+
 .customGrid {
     display: grid;
     grid-template-columns: 1fr 1fr;

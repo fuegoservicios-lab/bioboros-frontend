@@ -40,6 +40,7 @@ import PropTypes from 'prop-types';
 import { createPortal } from 'react-dom';
 import { X, Search, Plus, Minus, Check, Trash2, Loader2, Refrigerator, Camera, ScanBarcode, MessageSquareText, Calculator, History, PenLine, Pencil, Utensils, ChevronDown } from 'lucide-react';
 import { BarcodeScannerPanel } from '../../features/barcode';
+import SugerirAlimento from './SugerirAlimento';
 import { toast } from 'sonner';
 import { fetchWithAuth } from '../../config/api';
 // [P1-PLAN-LOTE-844] El permiso para la IA de terceros, antes de estimar por texto.
@@ -707,6 +708,9 @@ const LogMealModal = ({ onScan, onClose, initialMealType = null, initialDaysAgo 
                             <span className={styles.customHint}>
                                 {t('No está en el catálogo: escribe sus macros o deja que las estimemos.')}
                             </span>
+                            {!customDraft.editId && (
+                                <SugerirAlimento nombre={customDraft.name} buttonClassName={styles.sugerirBtn} noteClassName={styles.customNote} />
+                            )}
                             {customDraft.estimated && (
                                 <span className={styles.customNote} role="status">
                                     {customDraft.portionNote

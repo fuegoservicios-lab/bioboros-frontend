@@ -2358,7 +2358,7 @@
   "No pude responder ahora mismo. Intenta de nuevo en un momento o escríbenos por correo (abajo) y te ayudamos.": "Je n'ai pas pu répondre pour l'instant. Réessayez dans un moment ou écrivez-nous par e-mail (ci-dessous) et nous vous aiderons.",
   "No pudimos abrir ese informe. Inténtalo de nuevo.": "Impossible d’ouvrir ce rapport. Réessayez.",
   "No pudimos abrir la cámara.": "Impossible d'ouvrir l'appareil photo.",
-  "No pudimos abrir la cámara; escribe los dígitos del código debajo.": "Impossible d'ouvrir la caméra\u00A0; saisis les chiffres ci-dessous.",
+  "No pudimos abrir la cámara; escribe los dígitos del código debajo.": "Impossible d'ouvrir la caméra ; saisis les chiffres ci-dessous.",
   "No pudimos abrir tus fotos. Revisa los permisos e inténtalo de nuevo.": "Nous n’avons pas pu ouvrir vos photos. Vérifiez les autorisations et réessayez.",
   "No pudimos actualizar la contraseña.": "Impossible de mettre à jour le mot de passe.",
   "No pudimos actualizar tu preferencia. Inténtalo de nuevo.": "Impossible de mettre à jour votre préférence. Réessayez.",
@@ -4906,5 +4906,15 @@
   "🤰 EMBARAZO / LACTANCIA: tus necesidades de energía y micronutrientes (folato, hierro, calcio, B12) son mayores y el déficit calórico está contraindicado — este plan usa al menos mantenimiento. Requiere control prenatal: consulta a tu obstetra o nutricionista antes de seguirlo, y evita alimentos de riesgo de listeria (lácteos no pasteurizados, pescado/carne crudos, embutidos).": "🤰 GROSSESSE / ALLAITEMENT : vos besoins en énergie et en micronutriments (folate, fer, calcium, B12) sont plus élevés et le déficit calorique est contre-indiqué — ce plan utilise au moins la maintenance. Un suivi prénatal est nécessaire : consultez votre obstétricien ou votre diététicien avant de le suivre, et évitez les aliments à risque de listériose (produits laitiers non pasteurisés, poisson/viande crus, charcuterie).",
   "🧒 PERFIL DE MENOR DE EDAD: las necesidades nutricionales de niños y adolescentes difieren de las de un adulto (crecimiento, desarrollo) y este plan usa cálculos calibrados para adultos. NO se aplicó déficit calórico por seguridad. Consulta a un pediatra o nutricionista infantil antes de seguir este plan.": "🧒 PROFIL MINEUR : les besoins nutritionnels des enfants et des adolescents diffèrent de ceux d’un adulte (croissance, développement) et ce plan utilise des calculs calibrés pour des adultes. Aucun déficit calorique n’a été appliqué, par sécurité. Consultez un pédiatre ou un diététicien pédiatrique avant de suivre ce plan.",
   "🫘 CONDICIÓN RENAL DETECTADA — IMPORTANTE: la nutrición en enfermedad renal depende de tu estadio (G1–G5) y de si estás en diálisis, y DEBE ser supervisada por tu nefrólogo o nutricionista renal.": "🫘 ATTEINTE RÉNALE DÉTECTÉE — IMPORTANT : la nutrition en maladie rénale dépend de votre stade (G1–G5) et du fait que vous soyez ou non en dialyse, et DOIT être supervisée par votre néphrologue ou votre diététicien spécialisé en néphrologie.",
-  "🫘 Condición renal — requiere supervisión de tu nefrólogo": "🫘 Pathologie rénale — nécessite le suivi de votre néphrologue"
+  "🫘 Condición renal — requiere supervisión de tu nefrólogo": "🫘 Pathologie rénale — nécessite le suivi de votre néphrologue",
+  "Micronutrientes estimados de «{name}».": "Micronutriments estimés à partir de « {name} ».",
+  "Equivale a «{name}» ({source}). Sin micronutrientes estimados.": "Équivaut à « {name} » ({source}). Pas d’estimation des micronutriments.",
+  "base de alimentos": "base d’aliments",
+  "Gracias: lo revisaremos antes de cambiar nada.": "Merci : nous le vérifierons avant de modifier quoi que ce soit.",
+  "No pudimos enviar el aviso. Intenta de nuevo.": "Nous n’avons pas pu envoyer le signalement. Réessayez.",
+  "Nombre del producto": "Nom du produit",
+  "Sugerir": "Suggérer",
+  "Datos de la etiqueta dudosos: las cifras no cuadran entre sí.": "Données de l’étiquette douteuses : les chiffres ne concordent pas.",
+  "¿Algo no cuadra? Avisar": "Quelque chose cloche ? Signaler",
+  "Sugerir que lo añadamos": "Suggérer de l’ajouter"
 }

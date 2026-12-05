@@ -12,6 +12,12 @@ vi.mock('../context/AssessmentContext', () => ({
 }));
 vi.mock('../config/api', () => ({ fetchWithAuth: vi.fn(() => new Promise(() => {})) }));
 vi.mock('../components/dashboard/TrackingProgress', () => ({ default: () => null }));
+// [P1-PLAN-LOTE-1242] Mientras faltan las metas, Progreso enseña la pantalla de carga (no las tarjetas): estos casos
+// hablan de la hidratación CON metas, así que las metas llegan ya.
+vi.mock('../features/diary/diaryQueries', async (importOriginal) => ({
+    ...(await importOriginal()),
+    useNutritionTargetsQuery: () => ({ targets: { ok: true, calories: 2000, macros: {} }, refetchTargets: vi.fn() }),
+}));
 
 import DashboardTracking from '../components/dashboard/DashboardTracking';
 

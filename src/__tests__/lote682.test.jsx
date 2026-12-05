@@ -247,7 +247,12 @@ describe('AgentPage: el modo voz enchufado', () => {
     it('en ambos modos, con la caja vacía y donde el dispositivo oye y habla', () => {
         // [P1-PLAN-LOTE-980] y oculto mientras se dicta (`!isListening`).
         expect(ap).toContain('{vozCoach.disponible && !isListening && !input.trim() && attachments.length === 0 && (');
-        expect(ap).toContain("const ModoVoz = lazy(() => import('../components/agent/ModoVoz'));");
+        // [P1-PLAN-LOTE-1242] [Fase 3] AgentPage carga perezoso el PUENTE, y el puente monta ModoVoz.
+        expect(ap).toContain("const VoiceCoachBridge = lazy(() => import('../features/coach/VoiceCoachBridge'));");
+        const puente = readFileSync(join(__dirname, '..', 'features', 'coach', 'VoiceCoachBridge.tsx'), 'utf8');
+        expect(puente).toContain('<ModoVoz');
+        expect(readFileSync(join(__dirname, '..', 'features', 'coach', 'voiceRuntimeBridge.js'), 'utf8'))
+            .toContain("export { default as ModoVoz } from '../../components/agent/ModoVoz';");
         expect(ap).toContain('const MODO_VOZ_DESHABILITADO = true;');
         expect(ap).toContain("toast.info(t('Modo de voz deshabilitado')");
         expect(ap).toContain('<Lock size={10}');

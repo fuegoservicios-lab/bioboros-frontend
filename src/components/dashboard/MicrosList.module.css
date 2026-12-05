@@ -475,6 +475,47 @@
     .list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
+/* ---------- [P1-PLAN-LOTE-1250] «Ver todos» legible en el teléfono ----------
+   89 filas de dos renglones con pistas vacías eran una pared. Ahora: rótulo por grupo, y la fila SIN meta es un solo
+   renglón (nombre · cifra) porque no tiene barra que llenar. Las 17 con meta conservan su barra. */
+.groupHead {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 16px 14px 7px;
+    border-top: 1px solid var(--mi-line);
+    border-left: 1px solid var(--mi-line);
+    font-size: .75rem;
+    font-weight: 750;
+    letter-spacing: .02em;
+    color: var(--text-main);
+}
+.groupHead small { font-size: .75rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.list > .groupHead:first-child { padding-top: 12px; }
+
+.rowLine { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.rowLine .name { flex: 1 1 auto; }
+.rowLine .label { font-size: .86rem; font-weight: 650; }
+.rowLine .value { margin-left: 0; flex: 0 0 auto; white-space: nowrap; font-size: .75rem; }
+.rowLine .value b { font-size: .9rem; }
+.rowLinea .evidence summary { padding-top: 10px; padding-bottom: 10px; }
+.compact .rowLinea .evidence summary { padding-top: 8px; padding-bottom: 8px; }
+.compact .rowLine .label { font-size: .8rem; }
+
+/* Seis filtros no caben a lo ancho de un teléfono: pasan a fichas que se desplazan, sin partir «Aminoácidos 20». */
+@container (max-width: 520px) {
+    .filters { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+    .filters::-webkit-scrollbar { display: none; }
+    .filters button { flex: 0 0 auto; flex-wrap: nowrap; white-space: nowrap; padding: 6px 12px; }
+}
+/* En el cajón estrecho de dos columnas, la lista completa va a una: los nombres largos (ácidos grasos) no caben en media. */
+@container (max-width: 640px) {
+    .listAll { grid-template-columns: minmax(0, 1fr); }
+    .compact .listAll .rowTop { flex-direction: row; align-items: baseline; }
+    .compact .listAll .value { margin-left: auto; text-align: right; }
+}
+
 /* ---------- Tema claro ---------- */
 :global(html:not([data-theme="dark"])) .wrap { --mi-good: #047857; --mi-warn: #B45309; --mi-line: var(--border, #E2E8F0); --mi-surface: #F8FAFC; }
 :global(html:not([data-theme="dark"])) .track,

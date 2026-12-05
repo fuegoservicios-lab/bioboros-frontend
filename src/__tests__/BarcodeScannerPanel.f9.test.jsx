@@ -11,13 +11,14 @@ import { I18nProvider } from '../i18n';
 
 vi.mock('../features/barcode/barcodeApi', () => ({
     lookupBarcodeProduct: vi.fn(),
+    reportProductSuggestion: vi.fn(),
 }));
 
 import { lookupBarcodeProduct } from '../features/barcode/barcodeApi';
 
 const renderPanel = (onAddProduct = vi.fn(), onClose = vi.fn()) =>
     render(
-        <I18nProvider initialLocale="es-DO">
+        <I18nProvider>
             <BarcodeScannerPanel onAddProduct={onAddProduct} onClose={onClose} />
         </I18nProvider>,
     );
@@ -28,10 +29,15 @@ describe('BarcodeScannerPanel (F9 + F10 Capacitor native plugin)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         registerBarcodeScannerProvider(null);
+        // [P1-PLAN-LOTE-1245] `I18nProvider` no tiene prop de idioma: lo decide lo guardado
+        // o el navegador (jsdom = en-US). Sin fijarlo, el catálogo inglés llegaba a veces
+        // antes de las búsquedas y el panel salía en inglés (fallo intermitente con -n 4).
+        localStorage.setItem('mealfit_locale', 'es-DO');
     });
 
     afterEach(() => {
         registerBarcodeScannerProvider(null);
+        localStorage.removeItem('mealfit_locale');
         if (origCapacitor === undefined) {
             delete window.Capacitor;
         } else {

@@ -48,8 +48,8 @@ android {
         // de AndroidX/Capacitor (FULL exige secciones DWARF que esas librerías no traen).
         // [ANDROID-PLAY-R8-VOZ-BACKUP · 2026-11-24] 117: reglas R8 completas (PermissionState + annotation + capgo/capawesome)
         // y allowBackup="false" para evitar que Auto Backup restaure paquetes OTA dañados tras reinstalar.
-        versionCode 117
-        versionName "1.0.117"
+        versionCode 118
+        versionName "1.0.118"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

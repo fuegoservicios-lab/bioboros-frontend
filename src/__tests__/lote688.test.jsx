@@ -132,8 +132,13 @@ describe('cableado', () => {
         expect(abrir).toContain('setVozMinimizada(true);');
         expect(abrir).toContain('safeLocalStorageGet(CLAVE_BURBUJA_EXPLICADA, null)');
         expect(ap).toContain("pistaBurbuja={pistaDeLaBurbuja ? t('Puedes moverte por la app mientras hablamos') : ''}");
-        expect(ap).toContain('minimizado={vozMinimizada}');
-        expect(ap).toContain('enChat={isAgentRouteActive}');
+        // [P1-PLAN-LOTE-1242] [Fase 3] ModoVoz se monta en el puente; AgentPage le pasa el estado.
+        expect(ap).toContain('vozMinimizada={vozMinimizada}');
+        expect(ap).toContain('isAgentRouteActive={isAgentRouteActive}');
+        const puente = leer('features/coach/VoiceCoachBridge.tsx');
+        expect(puente).toContain('minimizado={vozMinimizada}');
+        expect(puente).toContain('enChat={isAgentRouteActive}');
+        expect(puente).toContain('pistaBurbuja={pistaBurbuja}');
         expect(ap).toContain('readOnly={isCallModeActive}');
         expect(ap).toContain("if (typeof overrideInput !== 'string' && callModeRef.current) return;");
         // el guard nuevo va DESPUÉS del de entrada (test_p1_chat_stop_power lo busca en los primeros 1.800 caracteres)

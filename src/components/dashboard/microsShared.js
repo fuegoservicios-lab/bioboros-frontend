@@ -218,6 +218,8 @@ export const nombreFuente = (source, t) => {
     if (s === 'taco' || s.startsWith('taco ')) return 'TACO (NEPA/UNICAMP)';
     // [P1-PLAN-LOTE-1210] la tabla francesa que sustituyó a BEDCA en los embutidos españoles
     if (s === 'ciqual' || s.startsWith('ciqual ')) return 'Ciqual (ANSES)';
+    // [P1-PLAN-LOTE-1244 · F14b] CC BY 4.0 exige nombrar al autor: Instituto Finlandés de Salud y Bienestar (THL), Fineli
+    if (s === 'fineli' || s.startsWith('fineli ')) return 'Fineli (THL)';
     if (s === 'off' || s === 'open_food_facts' || s.startsWith('open food facts')) return 'Open Food Facts';
     if (s === 'manual') return t('Catálogo revisado a mano');
     if (s === 'legacy' || !s) return t('Catálogo anterior');

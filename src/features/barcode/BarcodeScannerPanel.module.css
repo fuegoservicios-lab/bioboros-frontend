@@ -164,8 +164,24 @@
 }
 
 .attribution {
-    font-size: 0.74rem;
+    font-size: 0.75rem; /* 12 px: piso tipográfico P1-PLAN-LOTE-710 */
     color: var(--text-light, #64748B);
+}
+
+.suggestBox {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* [P1-PLAN-LOTE-1247 · F17] Etiqueta con cifras que no cuadran (BD-2: se avisa, no se oculta). */
+.labelWarn {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 0.8125rem;
+    color: var(--warning-text);
 }
 
 .spin {

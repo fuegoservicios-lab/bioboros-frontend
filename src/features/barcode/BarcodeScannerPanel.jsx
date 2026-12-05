@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { ScanBarcode, Camera, X, Plus, Loader2, Search } from 'lucide-react';
+import { ScanBarcode, Camera, X, Plus, Loader2, Search, AlertTriangle, Flag } from 'lucide-react';
 import { parseBarcodePayload } from './gtinValidator';
 import {
     bootstrapNativeBarcodeScanner,
@@ -9,7 +9,8 @@ import {
     scanBarcodeNativeOrWeb,
     scanVideoElementOnce,
 } from './scannerAdapter';
-import { lookupBarcodeProduct } from './barcodeApi';
+import { lookupBarcodeProduct, reportProductSuggestion } from './barcodeApi';
+import Button from '../../components/ui/Button';
 import { useT } from '../../i18n';
 import styles from './BarcodeScannerPanel.module.css';
 
@@ -53,6 +54,36 @@ export function buildEntryFromBrandedProduct(product, translate = (s) => s) {
     };
 }
 
+// [P1-PLAN-LOTE-1247 · F17] De dónde sale el dato del genérico (transparencia). Fuera de esta tabla: «catálogo».
+const ETIQUETA_FUENTE = {
+    ciqual: 'CIQUAL (ANSES)',
+    usda_sr_legacy: 'USDA',
+    usda_foundation: 'USDA',
+    usda_fndds: 'USDA',
+    fineli: 'Fineli',
+    cnf: 'CNF (Canadá)',
+    cofid: 'CoFID (UK)',
+    afcd: 'AFCD (Australia)',
+    frida: 'Frida (DTU)',
+    taco: 'TACO',
+};
+
+/**
+ * [P1-PLAN-LOTE-1247 · F17] Línea honesta sobre el genérico enlazado. Solo el genérico del CATÁLOGO aporta
+ * micronutrientes; el de la base es una equivalencia de macros y no se promete más.
+ */
+const interpolar = (s, vars = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+
+export function describeGenericLink(product, t = interpolar) {
+    const nombre = product?.generic_food_name;
+    if (!nombre) return '';
+    if (product.generic_in_catalog) {
+        return t('Micronutrientes estimados de «{name}».', { name: nombre });
+    }
+    const fuente = ETIQUETA_FUENTE[String(product.generic_source_id || '').toLowerCase()] || t('base de alimentos');
+    return t('Equivale a «{name}» ({source}). Sin micronutrientes estimados.', { name: nombre, source: fuente });
+}
+
 const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
     const t = useT();
     const [code, setCode] = useState('');
@@ -61,6 +92,9 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
     const [errorMsg, setErrorMsg] = useState('');
     const [result, setResult] = useState(null);
     const [notFoundCode, setNotFoundCode] = useState('');
+    // [P1-PLAN-LOTE-1247 · BD-6] Aviso a la cola de revisión: 'idle' | 'sending' | 'sent' | 'error'.
+    const [aviso, setAviso] = useState('idle');
+    const [suggestName, setSuggestName] = useState('');
     const videoRef = useRef(null);
     const streamRef = useRef(null);
 
@@ -111,6 +145,8 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
         setLoading(true);
         setErrorMsg('');
         setNotFoundCode('');
+        setAviso('idle');
+        setSuggestName('');
         try {
             const resp = await lookupBarcodeProduct(check.canonicalEan13);
             if (resp?.found && resp.product) {
@@ -130,6 +166,39 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
             setLoading(false);
         }
     };
+
+    const enviarAviso = async (payload) => {
+        setAviso('sending');
+        try {
+            setAviso((await reportProductSuggestion(payload)) ? 'sent' : 'error');
+        } catch {
+            setAviso('error');
+        }
+    };
+
+    const avisarDatosMal = () => {
+        if (!result) return;
+        enviarAviso({
+            kind: 'nutrition_correction',
+            suggested_name: String(result.name || result.barcode),
+            brand: result.brand || null,
+            barcode: result.barcode,
+            notes: result.label_quality_note || null,
+        });
+    };
+
+    const sugerirProducto = (e) => {
+        e.preventDefault();
+        const nombre = suggestName.trim();
+        if (nombre.length < 2 || !notFoundCode) return;
+        enviarAviso({ kind: 'branded_product', suggested_name: nombre, barcode: notFoundCode });
+    };
+
+    const avisoEstado = aviso === 'sent'
+        ? <p className={styles.hint} role="status">{t('Gracias: lo revisaremos antes de cambiar nada.')}</p>
+        : aviso === 'error'
+            ? <p className={styles.error} role="alert">{t('No pudimos enviar el aviso. Intenta de nuevo.')}</p>
+            : null;
 
     const startCamera = async () => {
         if (!canScanWithCamera) return;
@@ -299,9 +368,32 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
             )}
 
             {notFoundCode && (
-                <p className={styles.hint} role="status">
-                    {t('No encontramos el código {code} todavía.', { code: notFoundCode })}
-                </p>
+                <div className={styles.suggestBox}>
+                    <p className={styles.hint} role="status">
+                        {t('No encontramos el código {code} todavía.', { code: notFoundCode })}
+                    </p>
+                    {aviso === 'sent' ? avisoEstado : (
+                        <form className={styles.formRow} onSubmit={sugerirProducto}>
+                            <input
+                                className={styles.input}
+                                type="text"
+                                value={suggestName}
+                                maxLength={160}
+                                onChange={(e) => setSuggestName(e.target.value)}
+                                placeholder={t('Nombre del producto')}
+                                aria-label={t('Nombre del producto')}
+                            />
+                            <Button
+                                type="submit"
+                                variant="secondary"
+                                disabled={suggestName.trim().length < 2 || aviso === 'sending'}
+                            >
+                                {t('Sugerir')}
+                            </Button>
+                        </form>
+                    )}
+                    {aviso === 'error' ? avisoEstado : null}
+                </div>
             )}
 
             {result && (
@@ -314,6 +406,18 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
                         <div className={styles.cardMacros}>
                             {`${Math.round((result.per_100g?.kcal || 0) * factor)} kcal · ${Math.round((result.per_100g?.protein || 0) * factor)}g P · ${Math.round((result.per_100g?.carbs || 0) * factor)}g C · ${Math.round((result.per_100g?.fats || 0) * factor)}g G (${Math.round(showPerG)} g)`}
                         </div>
+                        {result.label_quality === 'incoherente' && (
+                            <div className={styles.labelWarn} role="note">
+                                <AlertTriangle size={14} aria-hidden="true" />
+                                <span>
+                                    {t('Datos de la etiqueta dudosos: las cifras no cuadran entre sí.')}
+                                    {result.label_quality_note ? ` (${result.label_quality_note})` : ''}
+                                </span>
+                            </div>
+                        )}
+                        {describeGenericLink(result, t) && (
+                            <div className={styles.attribution}>{describeGenericLink(result, t)}</div>
+                        )}
                         {result.attribution && (
                             <div className={styles.attribution}>{result.attribution}</div>
                         )}
@@ -324,6 +428,12 @@ const BarcodeScannerPanel = ({ onAddProduct, onClose }) => {
                     </button>
                 </div>
             )}
+            {result && (aviso === 'sent' || aviso === 'error' ? avisoEstado : (
+                <Button variant="text" onClick={avisarDatosMal} disabled={aviso === 'sending'}>
+                    <Flag size={16} aria-hidden="true" />
+                    <span>{t('¿Algo no cuadra? Avisar')}</span>
+                </Button>
+            ))}
         </div>
     );
 };

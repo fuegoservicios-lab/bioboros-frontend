@@ -12,8 +12,11 @@ const DASH = leer('src/pages/Dashboard.jsx');
 
 describe('[1065] restos de la auditoría', () => {
     it('el nombre del saludo va en el índigo de la marca, sin degradado', () => {
-        const i = DASH.indexOf('const _GREETING_NAME_STYLE = {');
-        const bloque = DASH.slice(i, DASH.indexOf('};', i));
+        // [P1-PLAN-LOTE-1239] La modularización (Fase 3) movió el estilo de Dashboard.jsx a RotatingGreeting.tsx.
+        const SALUDO = leer('src/features/dashboard/RotatingGreeting.tsx');
+        const i = SALUDO.indexOf('export const GREETING_NAME_STYLE: CSSProperties = {');
+        expect(i).toBeGreaterThan(0);
+        const bloque = SALUDO.slice(i, SALUDO.indexOf('};', i));
         expect(bloque).toContain("color: 'var(--primary)'");
         expect(bloque).not.toMatch(/gradient|WebkitTextFillColor/);
     });

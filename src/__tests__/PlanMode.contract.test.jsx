@@ -366,8 +366,10 @@ describe('[P1-PLAN-MODE] anclas de los archivos tocados', () => {
         expect(mountIdx).toBeGreaterThan(-1);
         // el mount vive dentro de la rama {metasMacros?.ok && (…)} — [P1-PLAN-LOTE-103] `metasMacros` es `targets`
         // en modo contador y el plan vigente en modo plan; sin `ok` no hay tarjeta
-        const antes = s.slice(Math.max(0, mountIdx - 600), mountIdx);
+        // [P1-PLAN-LOTE-1242] ventana 600→1000: el comentario de los micros (lote 105) creció; la rama es la misma
+        const antes = s.slice(Math.max(0, mountIdx - 1000), mountIdx);
         expect(antes).toContain('{metasMacros?.ok && (');
+        expect(antes.slice(antes.lastIndexOf('{metasMacros?.ok && ('))).not.toContain(')}');
         expect(s).toContain("const metasMacros = modo === 'plan' && planData?.calories ? { ok: true, ...planData } : targets;");
         // el descarte de la tarjeta persiste y colapsa a enlace (no borra la puerta)
         expect(s).toContain("_DISMISS_KEY = 'mealfit_turnon_card_dismissed'");

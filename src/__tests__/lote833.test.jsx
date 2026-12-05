@@ -300,7 +300,8 @@ describe('[833] /admin · Cuentas: la lista de todas las cuentas', () => {
         const conDaniMarcada = () => lista({ cuentas: lista().cuentas.map((c) => (c.user_id === D
             ? { ...c, prueba: { estado: 'activa', desde: '2026-09-29T12:00:00+00:00' } } : c)) });
         servidor([
-            [`/api/admin/cuentas/${A}/creditos`, async () => { daniMarcada = true; return respuesta({ ok: true, cuenta: fichaAmpliada() }); }],
+            // [P1-PLAN-LOTE-1242] «Regalar créditos» ya no existe (lote 775): la acción de la ficha es «Recargar al completo».
+            [`/api/admin/cuentas/${A}/recargar-todo`, async () => { daniMarcada = true; return respuesta({ ok: true, cuenta: fichaAmpliada() }); }],
             [`/api/admin/cuentas/${A}`, async () => respuesta({ cuenta: fichaAmpliada() })],
             [RUTA_LISTA, async () => respuesta(daniMarcada ? conDaniMarcada() : lista())],
         ]);
@@ -309,12 +310,8 @@ describe('[833] /admin · Cuentas: la lista de todas las cuentas', () => {
         fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar dani@correo.com' }));
         expect(screen.getByText('1 seleccionada')).toBeInTheDocument();
         const ficha = await abrirFicha();
-        fireEvent.click(within(ficha).getByRole('button', { name: 'Regalar créditos' }));
-        const dialogo = screen.getByRole('dialog', { name: 'Regalar créditos' });
-        fireEvent.change(within(dialogo).getByLabelText('Cantidad'), { target: { value: '10' } });
-        fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'compensación' } });
-        fireEvent.click(within(dialogo).getByRole('button', { name: 'Regalar 10 créditos' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        fireEvent.click(within(ficha).getByRole('button', { name: 'Recargar al completo' }));
+        await waitFor(() => expect(daniMarcada).toBe(true));
         await waitFor(() => expect(pedidasDeLista().length).toBe(2));            // la lista se refrescó, oculta
         fireEvent.click(screen.getByRole('button', { name: 'Volver a la lista' }));
         await tabla();
@@ -547,7 +544,7 @@ describe('[833] /admin · Cuentas: la ficha ampliada', () => {
         let soltarSegunda;
         const conRegalo = { creditos: { usados: 3, plan: 10, regalo: 20, tope: 30 } };
         servidor([
-            [`/api/admin/cuentas/${A}/creditos`, async () => respuesta({ ok: true, cuenta: fichaBase(conRegalo) })],
+            [`/api/admin/cuentas/${A}/recargar-todo`, async () => respuesta({ ok: true, cuenta: fichaBase(conRegalo) })],   // [1242] antes /creditos
             [`/api/admin/cuentas/${A}`, () => {
                 vistas += 1;
                 if (vistas === 1) return Promise.resolve(respuesta({ cuenta: fichaAmpliada() }));
@@ -557,12 +554,8 @@ describe('[833] /admin · Cuentas: la ficha ampliada', () => {
         ]);
         await abrirCuentas();
         const ficha = await abrirFicha();
-        fireEvent.click(within(ficha).getByRole('button', { name: 'Regalar créditos' }));
-        const dialogo = screen.getByRole('dialog', { name: 'Regalar créditos' });
-        fireEvent.change(within(dialogo).getByLabelText('Cantidad'), { target: { value: '20' } });
-        fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'compensación' } });
-        fireEvent.click(within(dialogo).getByRole('button', { name: 'Regalar 20 créditos' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        fireEvent.click(within(ficha).getByRole('button', { name: 'Recargar al completo' }));
+        expect(screen.queryByRole('dialog')).toBeNull();   // un clic, sin modal (lote 775)
         await waitFor(() => expect(vistas).toBe(2));
         // Mientras llega la ficha entera, la de la vista NO se cambia por la reducida.
         expect(within(screen.getByRole('article', { name: 'Cuenta ana@correo.com' })).getByRole('region', { name: 'Actividad' })).toBeInTheDocument();
